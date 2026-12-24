@@ -10,8 +10,8 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 #etat{font-weight:600}
 #apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
-<h1>Images → Markdown (essai 4)</h1>
-<p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent : faites-le en Wi-Fi.</p>
+<h1>Images → Markdown (essai 5)</h1>
+<p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent et restent sur l’appareil : faites-le en Wi-Fi.</p>
 <p><input type="file" id="images" accept="image/*" multiple></p>
 <p><label>Qualité <select id="qualite">
 <option value="normal">Normale (1,3 Go)</option>
@@ -47,7 +47,7 @@ if (localStorage.getItem('enCours')) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=4', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=5', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -89,7 +89,7 @@ async function reperer(fichiers) {
   const aide = new Aide('reperage.js');
   try {
     etat('Préparation du repérage…');
-    await aide.demander({ type: 'charger' }, d => etat(`Téléchargement du repérage : ${d.mo} / 131 Mo`));
+    await aide.demander({ type: 'charger' }, d => etat(`Modèle de repérage : ${d.mo} / 131 Mo`));
     const resultats = [];
     $('apercus').replaceChildren();
     for (const [i, f] of fichiers.entries()) {
@@ -150,7 +150,7 @@ function mettreEnForme(bloc, t) {
 
 const consigne = b => b.type === 'display_formula' ? 'Formula Recognition:' : b.type === 'table' ? 'Table Recognition:' : 'Text Recognition:';
 
-let lecteur = null, qualiteChargee;
+let lecteur = null, qualiteChargee, sansStockage = false;
 async function chargerLecteur() {
   const qualite = $('qualite').value;
   if (lecteur && qualiteChargee === qualite) return;
@@ -159,7 +159,14 @@ async function chargerLecteur() {
   const l = new Aide('lecteur.js');
   try {
     etat('Préparation de la lecture…');
-    const p = await l.demander({ type: 'charger', qualite }, d => etat(`Chargement du modèle de lecture : ${d.mo} Mo sur environ ${qualite === 'max' ? 1520 : 1260}`));
+    const p = await l.demander({ type: 'charger', qualite }, d => {
+      const total = qualite === 'max' ? 1480 : 1260;
+      if (d.type === 'telechargement') etat(`Modèle : ${d.mo} Mo sur environ ${total}…`);
+      else if (d.type === 'enregistre') etat(d.reseau ? 'Modèle enregistré sur l’appareil. Préparation…' : 'Modèle déjà sur l’appareil. Préparation…');
+      else if (d.type === 'sansStockage') sansStockage = true;
+      else if (d.type === 'chargement') etat(sansStockage ? `Navigation privée ? Le modèle ne peut pas être gardé. Téléchargement : ${d.mo} Mo`
+        : `Modèle déjà sur l’appareil. Mise en mémoire : ${d.mo} Mo sur environ ${total}`);
+    });
     puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
     lecteur = l;
     qualiteChargee = qualite;
@@ -202,6 +209,7 @@ async function lancer(action) {
   $('go').disabled = $('voir').disabled = true;
   let veille;
   try {
+    await navigator.storage?.persist?.().catch(() => {}); // demande à Safari de ne pas effacer les modèles
     veille = await navigator.wakeLock?.request('screen').catch(() => null);
     await action(fichiers);
   } catch (e) {

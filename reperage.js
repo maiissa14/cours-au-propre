@@ -1,27 +1,19 @@
 // Repère les blocs d'une page (PP-DocLayoutV3) sur le processeur, sans la puce graphique.
-import { construireBlocs } from './blocs.js?v=4';
+import { construireBlocs } from './blocs.js?v=5';
+import { assurer, disponible, lireFichier } from './stockage.js?v=5';
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/';
 const MODELE = 'https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx';
 let ort, session;
 
 async function telecharger() {
-  const cache = await caches.open('reperage-v1').catch(() => null);
-  const deja = await cache?.match(MODELE);
-  if (deja) return deja.arrayBuffer();
-  const r = await fetch(MODELE);
-  if (!r.ok) throw new Error(`Téléchargement refusé (${r.status})`);
-  const morceaux = [], lecteur = r.body.getReader();
-  let recu = 0;
-  for (;;) {
-    const { done, value } = await lecteur.read();
-    if (done) break;
-    morceaux.push(value);
-    recu += value.length;
-    postMessage({ type: 'chargement', mo: Math.round(recu / 1e6) });
-  }
-  const blob = new Blob(morceaux);
-  await cache?.put(MODELE, new Response(blob)).catch(() => {});
-  return blob.arrayBuffer();
+  if (!await disponible()) return (await fetch(MODELE)).arrayBuffer();
+  let avant = 0;
+  await assurer(MODELE, o => {
+    const mo = Math.round(o / 1e6);
+    if (mo !== avant) postMessage({ type: 'telechargement', mo: avant = mo });
+  });
+  caches.delete('reperage-v1').catch(() => {});
+  return (await lireFichier(MODELE)).arrayBuffer();
 }
 
 async function charger() {

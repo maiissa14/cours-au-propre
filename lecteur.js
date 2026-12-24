@@ -1,7 +1,9 @@
 // Travailleur isolé : charge GLM-OCR et lit un bloc d'image à la fois.
 // S'il plante (puce graphique perdue), la page le supprime et en crée un neuf.
-import { nettoyer, enBoucle } from './nettoyage.js?v=4';
+import { nettoyer, enBoucle } from './nettoyage.js?v=5';
+import { assurer, disponible, cache } from './stockage.js?v=5';
 const ID = 'onnx-community/GLM-OCR-ONNX';
+const FICHIERS = `https://huggingface.co/${ID}/resolve/main/`;
 let tf, processor, model;
 
 async function charger(qualite) {
@@ -11,15 +13,34 @@ async function charger(qualite) {
   const f16 = adaptateur.features.has('shader-f16');
   tf = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
   const petit = f16 ? 'q4f16' : 'q4';
+  // Tout en version compressée, le modèle perd des colonnes de matrices : une des deux parties reste en fp16.
+  const dtype = { embed_tokens: petit,
+                  vision_encoder: qualite === 'max' ? petit : f16 ? 'fp16' : 'fp32',
+                  decoder_model_merged: qualite === 'max' && f16 ? 'fp16' : petit };
+  if (await disponible()) {
+    tf.env.useBrowserCache = false;
+    tf.env.useCustomCache = true;
+    tf.env.customCache = cache;
+    const recus = {};
+    let reseau = false;
+    for (const [partie, d] of Object.entries(dtype)) for (const ext of ['.onnx', '.onnx_data']) {
+      const f = `onnx/${partie}${d === 'fp32' ? '' : '_' + d}${ext}`;
+      if (await assurer(FICHIERS + f, o => {
+        const avant = Math.round(Object.values(recus).reduce((s, v) => s + v, 0) / 1e6);
+        recus[f] = o;
+        const mo = Math.round(Object.values(recus).reduce((s, v) => s + v, 0) / 1e6);
+        if (mo !== avant) postMessage({ type: 'telechargement', mo });
+      })) reseau = true;
+    }
+    await caches.delete('transformers-cache').catch(() => {}); // ancienne copie devenue inutile
+    postMessage({ type: 'enregistre', reseau });
+  } else postMessage({ type: 'sansStockage' });
   const recu = {};
   processor = await tf.AutoProcessor.from_pretrained(ID);
   model = await tf.AutoModelForImageTextToText.from_pretrained(ID, {
     device: 'webgpu',
     use_external_data_format: true,
-    // Tout en version compressée, le modèle perd des colonnes de matrices : une des deux parties reste en fp16.
-    dtype: { embed_tokens: petit,
-             vision_encoder: qualite === 'max' ? petit : f16 ? 'fp16' : 'fp32',
-             decoder_model_merged: qualite === 'max' && f16 ? 'fp16' : petit },
+    dtype,
     progress_callback: p => {
       if (p.status !== 'progress' || !p.file.includes('onnx')) return;
       recu[p.file] = p.loaded;
