@@ -7,17 +7,65 @@ import { creerTable } from './table.js?v=20';
 const ID = 'onnx-community/GLM-OCR-ONNX';
 const FICHIERS = `https://huggingface.co/${ID}/resolve/main/`;
 // Modèle ONNX minuscule qui prend la place de la moitié non utilisée.
-const FACTICE = Uint8Array.from(atob('CAg6NwoQCgF4EgF5IghJZGVudGl0eRIBdloPCgF4EgoKCAgBEgQKAggBYg8KAXkSCgoICAESBAoCCAFCBAoAEBE='), c => c.charCodeAt(0));
+const FACTICE = Uint8Array.from(atob('CAgSADo1Cg4KAXgKAXgSAXkiA011bBIBdloPCgF4EgoKCAgBEgQKAggBYg8KAXkSCgoICAESBAoCCAFCBAoAEBE='), c => c.charCodeAt(0));
 const PARTIES = { voir: ['vision_encoder'], ecrire: ['decoder_model_merged'] }; // la table des mots est lue par table.js
 const ETAPES = 8;
 let tf, processor, model, ort, etapes, fichierTable;
+// Le moteur détruit sa connexion à la puce graphique quand sa dernière session se ferme. Safari fait alors le ménage
+// environ 7 secondes plus tard, et coupe aussi la connexion suivante. Une minuscule session reste donc toujours ouverte.
+const gardiens = {};
+// En fermant une session, le moteur abandonne ses poids sans les détruire : Safari ne rendrait la mémoire que bien
+// plus tard. On note donc les tampons créés pendant un chargement, pour les détruire au changement de moitié.
+let enChargement = false;
+const poidsPuce = new Set();
+if (self.GPUDevice) {
+  const creer = GPUDevice.prototype.createBuffer;
+  GPUDevice.prototype.createBuffer = function (d) {
+    const t = creer.call(this, d);
+    if (enChargement && d.size >= 4096 && d.usage & GPUBufferUsage.STORAGE) poidsPuce.add(t);
+    return t;
+  };
+}
+const enChargeant = async f => {
+  enChargement = true;
+  try { return await f(); } finally { enChargement = false; }
+};
+const rendre = async env => {
+  const puce = await env.webgpu.device;
+  await puce?.queue.onSubmittedWorkDone();
+  for (const t of poidsPuce) t.destroy();
+  poidsPuce.clear();
+  await puce?.queue.onSubmittedWorkDone();
+};
+
+// Vide la moitié en place, sans fermer la connexion à la puce graphique.
+async function decharger() {
+  if (etapes) {
+    for (const e of etapes) await e.release();
+    etapes = null;
+    await rendre(ort.env);
+  }
+  if (model) {
+    const { sessions } = model;
+    model = null;
+    fichierTable?.fermer();
+    fichierTable = null;
+    for (const [nom, session] of Object.entries(sessions)) {
+      // Les parties factices de la première fois deviennent les gardiennes de la connexion.
+      if (!gardiens.tf && session.inputNames.join() === 'x') { gardiens.tf = session; continue; }
+      await session.release();
+    }
+    await rendre(tf.env.backends.onnx);
+  }
+}
 
 async function charger(qualite, leger, role) {
+  await decharger();
   if (!navigator.gpu) throw new Error("Ce navigateur ne donne pas accès à la puce graphique (WebGPU). Mettez iPadOS à jour.");
   const adaptateur = await navigator.gpu.requestAdapter();
   if (!adaptateur) throw new Error('Puce graphique indisponible.');
   const f16 = adaptateur.features.has('shader-f16');
-  tf = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
+  tf ??= await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
   // Safari limite un onglet à environ 2 Go : la version JSPI du moteur en demande bien moins.
   const onnx = tf.env.backends.onnx;
   if (leger && 'Suspending' in WebAssembly) {
@@ -58,13 +106,13 @@ async function charger(qualite, leger, role) {
     }
   } else postMessage({ type: 'sansStockage' });
   const recu = {};
-  processor = await tf.AutoProcessor.from_pretrained(ID);
+  processor ??= await tf.AutoProcessor.from_pretrained(ID);
   if (garde && f16 && role === 'voir') {
     await chargerEtapes(dtype.vision_encoder, poids, onnx);
     poids.forEach(p => p.fermer());
     return { f16, tampon: adaptateur.limits.maxBufferSize, liaison: adaptateur.limits.maxStorageBufferBindingSize };
   }
-  model = await tf.AutoModelForImageTextToText.from_pretrained(ID, {
+  model = await enChargeant(() => tf.AutoModelForImageTextToText.from_pretrained(ID, {
     device: 'webgpu',
     use_external_data_format: !garde,
     session_options: {
@@ -78,7 +126,7 @@ async function charger(qualite, leger, role) {
       recu[p.file] = p.loaded;
       postMessage({ type: 'chargement', mo: Math.round(Object.values(recu).reduce((s, v) => s + v, 0) / 1e6) });
     }
-  });
+  }));
   poids.forEach(p => p.fermer());
   if (garde && role === 'ecrire') {
     fichierTable = await aLaDemande(`${FICHIERS}onnx/embed_tokens_${dtype.embed_tokens}.onnx_data`);
@@ -92,10 +140,11 @@ async function charger(qualite, leger, role) {
 // L'encodeur visuel coupé en 8 calculs successifs. Safari arrête la puce graphique quand un calcul
 // dépasse 3 secondes environ, puis finit par fermer la page ; le résultat est le même qu'en un seul calcul.
 async function chargerEtapes(version, poids, onnx) {
-  ort = await import(`https://cdn.jsdelivr.net/npm/onnxruntime-web@${onnx.versions.web}/dist/ort.webgpu.min.mjs`);
+  ort ??= await import(`https://cdn.jsdelivr.net/npm/onnxruntime-web@${onnx.versions.web}/dist/ort.webgpu.min.mjs`);
   ort.env.wasm.wasmPaths = onnx.wasm.wasmPaths;
   ort.env.wasm.numThreads = 1;
   ort.env.logLevel = 'error';
+  gardiens.ort ??= await ort.InferenceSession.create(FACTICE.slice(), { executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }] });
   etapes = [];
   // Une minuscule image traverse chaque morceau dès qu'il est chargé. La puce doit alors avoir fini de ranger
   // ses poids (110 Mo) et rendre leur copie provisoire avant le morceau suivant, au lieu de 870 Mo d'un coup.
@@ -104,10 +153,11 @@ async function chargerEtapes(version, poids, onnx) {
   for (let k = 1; k <= ETAPES; k++) {
     const r = await fetch(`vision/${version}-${k}.onnx`);
     if (!r.ok) throw new Error(`Étape ${k} introuvable (${r.status}).`);
-    etapes.push(await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {
+    const graphe = new Uint8Array(await r.arrayBuffer());
+    etapes.push(await enChargeant(() => ort.InferenceSession.create(graphe, {
       executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }],
       externalData: poids.map(({ path, data }) => ({ path, data }))
-    }));
+    })));
     await avancer(etapes.at(-1), essai);
     await (await ort.env.webgpu.device)?.queue.onSubmittedWorkDone();
   }
