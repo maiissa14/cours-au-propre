@@ -70,7 +70,7 @@ try {
 } catch {}
 </script>
 <div id="apercus" class="reglages"></div>
-<p><small>Version 15</small></p>
+<p><small>Version 16</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
@@ -93,7 +93,9 @@ function suivre(v) {
 const LARGEUR = 1600; // largeur des pages, en pixels
 // La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
 // Un bloc trop grand est réduit, jamais coupé.
-const AIRES = [450000, 220000]; // la seconde seulement pour un bloc ou une page qui a déjà échoué
+// Au-delà de 1 500 carrés (300 000 pixels) d'un coup, Safari ferme souvent la page. À 230 000, le texte lu est le même.
+// La seconde valeur sert seulement pour un bloc ou une page qui a déjà échoué.
+const AIRES = [230000, 150000];
 let niveau = 0;
 let puce = '';
 $('sortie').value = localStorage.getItem('md') || '';
@@ -318,7 +320,7 @@ async function convertir() {
     for (const p of groupe) {
       p.figures = [];
       p.essais++;
-      niveau = p.essais > 2 ? 1 : 0; // cette page a déjà fait fermer Safari deux fois
+      niveau = p.essais > 1 ? 1 : 0; // cette page a déjà fait fermer Safari
       await travail.noter(p);
       const liste = [];
       taches.set(p, liste);
