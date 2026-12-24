@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Images de maths vers Markdown</title>
+<title>Cours de maths vers Markdown</title>
 <style>
 :root{color-scheme:light dark}
 body{font-family:system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;line-height:1.5}
@@ -10,23 +10,28 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 #etat{font-weight:600}
 #apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
-<h1>Images → Markdown (essai 6)</h1>
+<h1>PDF ou images → Markdown (essai 7)</h1>
 <p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent et restent sur l’appareil : faites-le en Wi-Fi.</p>
-<p><input type="file" id="images" accept="image/*" multiple></p>
+<p><input type="file" id="images" accept="application/pdf,image/*" multiple></p>
+<p><label>Pages à lire <input id="pages" placeholder="toutes" size="12"></label>
+<label>Premier fichier : L<input id="numero" type="number" min="1" value="1" style="width:4em"></label></p>
 <p><label>Qualité <select id="qualite">
 <option value="normal">Normale (1,3 Go)</option>
 <option value="max">Maximale (1,6 Go)</option></select></label></p>
 <button id="voir">1. Voir les blocs</button>
 <button id="go">2. Convertir</button>
 <button id="reprendre" hidden></button>
-<button id="zip">Télécharger texte + figures (.zip)</button>
-<button id="dl">Télécharger le .md seul</button>
+<button id="dl">Télécharger pour CoursMaths</button>
+<button id="zip">Télécharger avec les figures affichées (.zip)</button>
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
 <script type="module">
-import * as travail from './travail.js?v=6';
+import * as travail from './travail.js?v=7';
 import { creerZip } from './zip.js?v=6';
+import { ouvrirPdf, lirePages, fermerPdf, pageEnImage } from './pdf.js?v=7';
+import { documents, pourCours } from './export.js?v=7';
+import { compacter } from './nettoyage.js?v=7';
 const $ = id => document.getElementById(id);
 const etat = t => $('etat').textContent = t;
 const LARGEUR_MAX = 1400;
@@ -51,7 +56,7 @@ if (localStorage.getItem('enCours')) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=6', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=7', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -90,7 +95,7 @@ async function ouvrir(fichier, largeurMax = LARGEUR_MAX) {
 const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer;
 
 // Repère les blocs de chaque page de la liste [{ nom, fichier() }].
-async function reperer(liste) {
+async function reperer(liste, apres = () => {}) {
   const aide = new Aide('reperage.js');
   try {
     etat('Préparation du repérage…');
@@ -108,6 +113,7 @@ async function reperer(liste) {
       const blocs = await aide.demander({ type: 'reperer', page: pixels(page), petite: pixels(petite),
         largeur: page.width, hauteur: page.height });
       resultats.push(blocs);
+      await apres(i, blocs);
       if (i < 3) apercu(page, blocs);
     }
     return resultats;
@@ -195,14 +201,14 @@ async function lireBloc(page, bloc, blocs, suivi) {
         essai--;
         continue;
       }
-      if (t.boucle) return `**[Bloc ${bloc.numero} mal lu : à recopier à la main]**`;
-      return mettreEnForme(bloc, t.texte);
+      if (t.boucle) return '[ILLISIBLE]';
+      return compacter(mettreEnForme(bloc, t.texte));
     } catch (e) {
       lecteur.arreter(); // la puce graphique peut être perdue
       lecteur = null;
       if (essai === 1) { baisser(); continue; }
       if (++echecsDeSuite >= 2) throw new Error(`La lecture échoue sur cet appareil. Détail : ${e.message} (${puce}, bloc ${width}×${height})`);
-      return `**[Bloc ${bloc.numero} non lu]**`;
+      return '[ILLISIBLE]';
     } finally {
       localStorage.removeItem('enCours');
     }
@@ -226,23 +232,29 @@ const duree = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 
 
 async function convertir() {
   const pages = await travail.pages(), aFaire = pages.filter(p => !p.fini);
-  const blocsDe = await reperer(aFaire.map(p => ({ fichier: () => travail.image(p.i) })));
+  const sansBlocs = aFaire.filter(p => !p.blocs);
+  if (sansBlocs.length) await reperer(sansBlocs.map(p => ({ fichier: () => travail.image(p) })),
+    (n, blocs) => { sansBlocs[n].blocs = blocs; return travail.noter(sansBlocs[n]); });
   await chargerLecteur();
   echecsDeSuite = 0;
   const debut = Date.now();
   for (const [n, p] of aFaire.entries()) {
-    const morceaux = [], blocs = blocsDe[n];
+    const cle = p.cle || 'L1', numero = p.page || p.i + 1, blocs = p.blocs;
+    // En tête : le document (au changement de document), puis le numéro de page.
+    const premiere = !pages.some(q => q.i < p.i && (q.cle || 'L1') === cle);
+    const entete = (premiere ? `<!-- ${cle} : ${p.nom.replace(/--+/g, '-')} -->\n` : '') + `<!-- p. ${numero} -->\n`;
+    const morceaux = [];
     const montrer = (extra = '') => {
-      const t = [...morceaux, extra].filter(Boolean).join('\n\n');
+      const t = entete + [...morceaux, extra].filter(Boolean).join('\n\n');
       $('sortie').value = [...pages.filter(q => q.fini && q.i < p.i).map(q => q.texte), t].filter(Boolean).join('\n\n');
     };
     p.figures = [];
     p.essais++;
     await travail.noter(p);
     if (p.essais > 3) { // cette page a déjà fait fermer Safari trois fois
-      morceaux.push(`**[Page non lue : ${p.nom}]**`);
+      morceaux.push('[ILLISIBLE]');
     } else {
-      const fichier = await travail.image(p.i), page = await ouvrir(fichier);
+      const fichier = await travail.image(p), page = await ouvrir(fichier);
       let grande;
       for (const b of blocs) {
         if (b.ignore) continue;
@@ -250,27 +262,28 @@ async function convertir() {
         etat(`Page ${p.i + 1}/${pages.length}, bloc ${b.numero}/${blocs.length}${reste}`);
         if (b.figure) {
           grande ??= await ouvrir(fichier, 4000);
-          const nom = `figures/page-${String(p.i + 1).padStart(3, '0')}-figure-${p.figures.length + 1}.png`;
+          const nom = `figures/${cle}-p${numero}-${p.figures.length + 1}.png`;
           p.figures.push({ nom, octets: await decouperFigure(grande, page, b) });
           morceaux.push(`![Figure](${nom})`);
         } else morceaux.push(await lireBloc(page, b, blocs, montrer));
         montrer();
       }
     }
-    p.texte = morceaux.filter(Boolean).join('\n\n');
+    p.texte = entete + morceaux.filter(Boolean).join('\n\n');
     p.fini = true;
     await travail.noter(p);
     localStorage.setItem('md', $('sortie').value);
   }
+  await travail.oublierPdf();
   const s = (Date.now() - debut) / 1000;
   $('sortie').value = texteDe(pages);
   localStorage.setItem('md', $('sortie').value);
   const figures = pages.reduce((t, p) => t + p.figures.length, 0);
-  etat(`Terminé : ${aFaire.length} page(s) en ${duree(s)}, soit ${Math.round(s / aFaire.length)} s par page. ${figures} figure(s).`);
+  etat(`Terminé : ${aFaire.length} page(s) en ${duree(s)}, soit ${Math.round(s / aFaire.length)} s par page. ${figures} figure(s), ${($('sortie').value.match(/\[ILLISIBLE\]/g) || []).length} passage(s) illisible(s).`);
 }
 
 async function lancer(action) {
-  const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie'];
+  const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie', 'pages', 'numero'];
   boutons.forEach(b => $(b).disabled = true);
   let veille;
   try {
@@ -292,27 +305,55 @@ async function proposerReprise() {
   $('zip').hidden = !pages.some(p => p.figures.length);
 }
 
+// Regroupe les fichiers choisis : un document par PDF, un seul pour toutes les images.
+async function documentsChoisis() {
+  const f = choisis(), estPdf = x => x.type === 'application/pdf' || /\.pdf$/i.test(x.name);
+  const pdfs = f.filter(estPdf), images = f.filter(x => !estPdf(x)), demande = $('pages').value;
+  if (demande.trim() && pdfs.length + (images.length ? 1 : 0) > 1) throw new Error('« Pages à lire » ne marche qu’avec un seul PDF à la fois.');
+  let n = Math.max(1, Number($('numero').value) || 1);
+  const docs = [];
+  for (const pdf of pdfs) {
+    const total = (await ouvrirPdf(await pdf.arrayBuffer(), 'choix-' + pdf.name + pdf.size)).numPages;
+    docs.push({ cle: 'L' + n++, nom: pdf.name, pdf, pages: lirePages(demande, total).map(page => ({ page })) });
+  }
+  await fermerPdf();
+  if (images.length) {
+    const voulues = lirePages(demande, images.length);
+    docs.push({ cle: 'L' + n++, nom: 'images', pdf: null, pages: voulues.map(p => ({ page: p, fichier: images[p - 1] })) });
+  }
+  return docs;
+}
+
 const choisis = () => [...$('images').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
 
+const RIEN = 'Choisissez d’abord un PDF ou des images.';
+
 $('voir').onclick = () => {
-  const f = choisis();
-  if (!f.length) return etat('Choisissez d’abord des images.');
+  if (!choisis().length) return etat(RIEN);
   lancer(async () => {
-    const r = await reperer(f.map(x => ({ fichier: () => x })));
-    etat(`Blocs trouvés : ${r.map(b => b.length).join(', ')}. Vérifiez les cadres plus bas.`);
+    const liste = [];
+    for (const d of await documentsChoisis()) {
+      const octets = await d.pdf?.arrayBuffer();
+      for (const p of d.pages) liste.push({ fichier: () => p.fichier || pageEnImage(octets.slice(0), 'voir-' + d.cle, p.page) });
+    }
+    const r = await reperer(liste.slice(0, 3)); // un simple aperçu
+    await fermerPdf();
+    etat(`Aperçu des ${r.length} premières pages. Blocs trouvés : ${r.map(b => b.length).join(', ')}. Vérifiez les cadres plus bas.`);
   });
 };
 
 $('go').onclick = async () => {
-  const f = choisis();
-  if (!f.length) return etat('Choisissez d’abord des images.');
-  const anciennes = await travail.pages();
-  if (anciennes.length && !confirm(`Commencer un nouveau lot de ${f.length} page(s) ? Le texte et les figures du lot précédent seront remplacés.`)) return;
+  if (!choisis().length) return etat(RIEN);
+  let docs;
+  try { etat('Ouverture…'); docs = await documentsChoisis(); } catch (e) { return etat('Erreur : ' + e.message); }
+  const n = docs.reduce((t, d) => t + d.pages.length, 0);
+  etat(docs.map(d => `${d.cle} : ${d.nom}, ${d.pages.length} page(s)`).join(' ; '));
+  if ((await travail.pages()).length && !confirm(`Commencer un nouveau lot de ${n} page(s) ? Le texte et les figures du lot précédent seront remplacés.`)) return;
   lancer(async () => {
-    etat('Enregistrement des images…');
+    etat('Enregistrement des fichiers…');
     $('sortie').value = '';
     localStorage.removeItem('md');
-    await travail.nouveau(f);
+    await travail.nouveau(docs);
     await convertir();
   });
 };
@@ -328,11 +369,21 @@ function enregistrer(blob, nom) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-$('zip').onclick = async () => {
-  const figures = (await travail.pages()).flatMap(p => p.figures);
-  enregistrer(creerZip([{ nom: 'cours.md', octets: new TextEncoder().encode($('sortie').value) }, ...figures]), 'cours.zip');
+const enOctets = t => new TextEncoder().encode(t);
+const figures = async () => (await travail.pages()).flatMap(p => p.figures);
+
+// Pour CoursMaths : L1.md, L2.md… avec les balises de page ; un .zip s'il y a plusieurs documents ou des figures.
+$('dl').onclick = async () => {
+  const docs = documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: enOctets(pourCours(d.texte)) }));
+  const f = await figures();
+  if (docs.length === 1 && !f.length) return enregistrer(new Blob([docs[0].octets], { type: 'text/markdown' }), docs[0].nom);
+  enregistrer(creerZip([...docs, ...f]), docs.length > 1 ? 'cours-maths.zip' : docs[0].nom.replace('.md', '.zip'));
 };
-$('dl').onclick = () => enregistrer(new Blob([$('sortie').value], { type: 'text/markdown' }), 'cours.md');
+// Pour lire soi-même (Obsidian) : les figures s'affichent dans le texte.
+$('zip').onclick = async () => {
+  const docs = documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: enOctets(d.texte) }));
+  enregistrer(creerZip([...docs, ...await figures()]), 'cours-avec-figures.zip');
+};
 
 proposerReprise();
 </script></body></html>

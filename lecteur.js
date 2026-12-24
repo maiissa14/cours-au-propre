@@ -1,6 +1,6 @@
 // Travailleur isolé : charge GLM-OCR et lit un bloc d'image à la fois.
 // S'il plante (puce graphique perdue), la page le supprime et en crée un neuf.
-import { nettoyer, enBoucle } from './nettoyage.js?v=5';
+import { nettoyer, enBoucle } from './nettoyage.js?v=7';
 import { assurer, disponible, cache } from './stockage.js?v=5';
 const ID = 'onnx-community/GLM-OCR-ONNX';
 const FICHIERS = `https://huggingface.co/${ID}/resolve/main/`;

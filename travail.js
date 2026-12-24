@@ -1,3 +1,4 @@
+import { pageEnImage, fermerPdf } from './pdf.js?v=7';
 // Le lot en cours, gardé sur l'appareil (IndexedDB) pour pouvoir le reprendre.
 const base = () => new Promise((ok, echec) => {
   const r = indexedDB.open('images-vers-markdown', 1);
@@ -15,17 +16,33 @@ async function avec(mode, f) {
     });
   } finally { b.close(); }
 }
-// Une page : { i, nom, fini, texte, figures: [{ nom, octets }], essais }
-export async function nouveau(fichiers) {
+// Une page : { i, nom, cle, page, pdf, fini, texte, figures: [{ nom, octets }], blocs, essais }
+// docs : [{ cle, nom, pdf: File | null, pages: [{ page, fichier? }] }]
+export async function nouveau(docs) {
   await avec('readwrite', (p, im) => { p.clear(); im.clear(); });
-  for (const [i, f] of fichiers.entries()) {
-    const octets = await f.arrayBuffer();
-    await avec('readwrite', (p, im) => {
-      im.put({ octets, type: f.type }, i);
-      p.put({ i, nom: f.name, fini: false, texte: '', figures: [], essais: 0 });
-    });
+  let i = 0;
+  for (const d of docs) {
+    const pdf = d.pdf ? 'pdf-' + d.cle : null;
+    if (pdf) {
+      const octets = await d.pdf.arrayBuffer();
+      await avec('readwrite', (_, im) => { im.put({ octets }, pdf); });
+    }
+    for (const { page, fichier } of d.pages) {
+      const octets = await fichier?.arrayBuffer(), n = i++;
+      await avec('readwrite', (p, im) => {
+        if (fichier) im.put({ octets, type: fichier.type }, n);
+        p.put({ i: n, nom: d.nom, cle: d.cle, page, pdf, fini: false, texte: '', figures: [], essais: 0 });
+      });
+    }
   }
 }
 export const pages = () => avec('readonly', p => p.getAll()).then(l => l || []).catch(() => []);
-export const image = i => avec('readonly', (_, im) => im.get(i)).then(r => new Blob([r.octets], { type: r.type }));
-export const noter = page => avec('readwrite', (p, im) => { p.put(page); if (page.fini) im.delete(page.i); });
+const lire = cle => avec('readonly', (_, im) => im.get(cle));
+let pdfLu, clePdf;
+export async function image(p) {
+  if (!p.pdf) { const r = await lire(p.i); return new Blob([r.octets], { type: r.type }); }
+  if (clePdf !== p.pdf) { pdfLu = (await lire(p.pdf)).octets; clePdf = p.pdf; }
+  return pageEnImage(pdfLu.slice(0), p.pdf, p.page);
+}
+export function oublierPdf() { pdfLu = clePdf = null; return fermerPdf(); }
+export const noter = page => avec('readwrite', (p, im) => { p.put(page); if (page.fini && !page.pdf) im.delete(page.i); });

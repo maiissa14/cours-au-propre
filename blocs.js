@@ -101,5 +101,7 @@ export function construireBlocs(lignes, pixels, L, H) {
     blocs.splice(i < 0 ? blocs.length : i, 0, r);
   }
   reconnaitreTitres(blocs, pixels, L, fond);
-  return blocs.map((b, i) => ({ ...b, numero: i + 1, ignore: IGNORES.includes(b.type), figure: FIGURES.includes(b.type) }));
+  return blocs.map((b, i) => ({ ...b, numero: i + 1, ignore: IGNORES.includes(b.type) ||
+    (FIGURES.includes(b.type) && b.x2 - b.x1 < L / 28 && b.y2 - b.y1 < L / 28), // petit symbole décoratif
+    figure: FIGURES.includes(b.type) }));
 }

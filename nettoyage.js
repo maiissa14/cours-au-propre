@@ -1,6 +1,6 @@
 // Met au propre le LaTeX produit par le modèle.
 export function nettoyer(t) {
-  return t.trim()
+  return t.trim().replace(/^[■□❑▪]\s*/, '')
     .replace(/(?<!\\)\\[\[\]]/g, () => '$$')            // \[ \] devient $$
     .replace(/(?<!\\)\\\( ?| ?(?<!\\)\\\)/g, () => '$') // \( \) devient $
     // « $ x $ » ne s'affiche pas partout comme une formule : on écrit « $x$ »
@@ -14,6 +14,13 @@ export function nettoyer(t) {
       return `\\begin{array}{${'c'.repeat(Math.max(n, 1))}}${corps}\\end{array}`;
     });
 }
+
+// Enlève les espaces inutiles dans les formules : « E _ {1 1} » devient « E_{11} ».
+export const compacter = t => t.replace(/\$\$[\s\S]+?\$\$|(?<!\\)\$[^$]+\$/g, f => f
+  .replace(/ *([_^]) */g, '$1')
+  .replace(/([_^])\{([^{}]*)\}/g, (_, s, x) => `${s}{${x.trim().replace(/(\d) (?=\d)/g, '$1')}}`)
+  .replace(/([&({,=]|\\\\) *- (?=[\d.a-zA-Z\\])/g, (_, a) => `${a}${/[&=]|\\/.test(a) ? ' ' : ''}-`)
+  .replace(/ {2,}/g, ' '));
 
 // Vrai si la fin du texte répète le même motif sans s'arrêter.
 export function enBoucle(t) {
