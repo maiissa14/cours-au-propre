@@ -10,7 +10,7 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 #etat{font-weight:600}
 #apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
-<h1>PDF ou images → Markdown (essai 8)</h1>
+<h1>PDF ou images → Markdown</h1>
 <p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent et restent sur l’appareil : faites-le en Wi-Fi.</p>
 <p><input type="file" id="images" accept="application/pdf,image/*" multiple></p>
 <p><label>Pages à lire <input id="pages" placeholder="toutes" size="12"></label>
@@ -22,11 +22,12 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <button id="voir">1. Voir les blocs</button>
 <button id="go">2. Convertir</button>
 <button id="reprendre" hidden></button>
-<button id="dl">Télécharger pour CoursMaths</button>
-<button id="zip">Télécharger avec les figures affichées (.zip)</button>
+<button id="dl">Télécharger le texte (.md)</button>
+<button id="zip">Télécharger avec les figures (.zip)</button>
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
+<p><small>Version 9</small></p>
 <script type="module">
 import * as travail from './travail.js?v=7';
 import { creerZip } from './zip.js?v=6';
@@ -396,17 +397,16 @@ function enregistrer(blob, nom) {
 const enOctets = t => new TextEncoder().encode(t);
 const figures = async () => (await travail.pages()).flatMap(p => p.figures);
 
-// Pour CoursMaths : L1.md, L2.md… avec les balises de page ; un .zip s'il y a plusieurs documents ou des figures.
-$('dl').onclick = async () => {
+// Le texte seul, avec les balises de page ; un .zip seulement s'il y a plusieurs documents.
+$('dl').onclick = () => {
   const docs = documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: enOctets(pourCours(d.texte)) }));
-  const f = await figures();
-  if (docs.length === 1 && !f.length) return enregistrer(new Blob([docs[0].octets], { type: 'text/markdown' }), docs[0].nom);
-  enregistrer(creerZip([...docs, ...f]), docs.length > 1 ? 'cours-maths.zip' : docs[0].nom.replace('.md', '.zip'));
+  if (docs.length === 1) enregistrer(new Blob([docs[0].octets], { type: 'text/markdown' }), docs[0].nom);
+  else enregistrer(creerZip(docs), 'textes.zip');
 };
-// Pour lire soi-même (Obsidian) : les figures s'affichent dans le texte.
+// Texte et images : les figures s'affichent dans le texte.
 $('zip').onclick = async () => {
   const docs = documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: enOctets(d.texte) }));
-  enregistrer(creerZip([...docs, ...await figures()]), 'cours-avec-figures.zip');
+  enregistrer(creerZip([...docs, ...await figures()]), 'texte-et-figures.zip');
 };
 
 proposerReprise();
