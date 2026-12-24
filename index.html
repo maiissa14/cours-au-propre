@@ -79,7 +79,7 @@ try {
 <button id="copier">Copier</button>
 <pre id="journal"></pre>
 </details>
-<p><small>Version 17</small></p>
+<p><small>Version 18</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
@@ -128,13 +128,13 @@ async function noterPendant(texte, f) {
     if (k >= 0) journal[k] = `${ligne} → ${fin} ${((Date.now() - t) / 1000).toFixed(1)} s`;
     localStorage.setItem('journal', JSON.stringify(journal));
   };
-  try { const r = await f(); finir('ok'); return r; } catch (e) { finir(`ÉCHEC « ${String(e.message).slice(0, 120)} »`); throw e; }
+  try { const r = await f(); finir(r?.pire ? `ok (étape la plus longue ${(r.pire / 1000).toFixed(1)} s)` : 'ok'); return r; } catch (e) { finir(`ÉCHEC « ${String(e.message).slice(0, 120)} »`); throw e; }
 }
 const montrerJournal = () => $('journal').textContent = [...journal].reverse().join('\n') || 'Rien pour le moment.';
 $('boite').ontoggle = montrerJournal;
 setInterval(() => $('boite').open && montrerJournal(), 1000);
 $('copier').onclick = () => navigator.clipboard.writeText($('journal').textContent).then(() => $('copier').textContent = 'Copié', () => $('copier').textContent = 'Sélectionnez le texte à la main');
-noter(`— Ouverture, version 17${localStorage.getItem('auto') ? (sessionStorage.getItem('voulue') ? ', actualisation prévue' : ', APRÈS UN PLANTAGE ou une fermeture') : ''}`);
+noter(`— Ouverture, version 18${localStorage.getItem('auto') ? (sessionStorage.getItem('voulue') ? ', actualisation prévue' : ', APRÈS UN PLANTAGE ou une fermeture') : ''}`);
 sessionStorage.removeItem('voulue');
 
 // Temps passé dans chaque étape, gardé d'une actualisation à l'autre.
@@ -146,7 +146,7 @@ async function chrono(nom, f) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=13', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=18', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {

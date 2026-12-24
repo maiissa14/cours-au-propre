@@ -8,7 +8,8 @@ const FICHIERS = `https://huggingface.co/${ID}/resolve/main/`;
 // Modèle ONNX minuscule qui prend la place de la moitié non utilisée.
 const FACTICE = Uint8Array.from(atob('CAg6NwoQCgF4EgF5IghJZGVudGl0eRIBdloPCgF4EgoKCAgBEgQKAggBYg8KAXkSCgoICAESBAoCCAFCBAoAEBE='), c => c.charCodeAt(0));
 const PARTIES = { voir: ['vision_encoder'], ecrire: ['embed_tokens', 'decoder_model_merged'] };
-let tf, processor, model;
+const ETAPES = 8;
+let tf, processor, model, ort, etapes;
 
 async function charger(qualite, leger, role) {
   if (!navigator.gpu) throw new Error("Ce navigateur ne donne pas accès à la puce graphique (WebGPU). Mettez iPadOS à jour.");
@@ -57,6 +58,11 @@ async function charger(qualite, leger, role) {
   } else postMessage({ type: 'sansStockage' });
   const recu = {};
   processor = await tf.AutoProcessor.from_pretrained(ID);
+  if (garde && f16 && role === 'voir') {
+    await chargerEtapes(dtype.vision_encoder, poids, onnx);
+    poids.forEach(p => p.fermer());
+    return { f16, tampon: adaptateur.limits.maxBufferSize, liaison: adaptateur.limits.maxStorageBufferBindingSize };
+  }
   model = await tf.AutoModelForImageTextToText.from_pretrained(ID, {
     device: 'webgpu',
     use_external_data_format: !garde,
@@ -77,6 +83,37 @@ async function charger(qualite, leger, role) {
   return { tout: !garde, f16, tampon: l.maxBufferSize, liaison: l.maxStorageBufferBindingSize };
 }
 
+// L'encodeur visuel coupé en 8 calculs successifs. Safari arrête la puce graphique quand un calcul
+// dépasse 3 secondes environ, puis finit par fermer la page ; le résultat est le même qu'en un seul calcul.
+async function chargerEtapes(version, poids, onnx) {
+  ort = await import(`https://cdn.jsdelivr.net/npm/onnxruntime-web@${onnx.versions.web}/dist/ort.webgpu.min.mjs`);
+  ort.env.wasm.wasmPaths = onnx.wasm.wasmPaths;
+  ort.env.wasm.numThreads = 1;
+  ort.env.logLevel = 'error';
+  etapes = [];
+  for (let k = 1; k <= ETAPES; k++) {
+    const r = await fetch(`vision/${version}-${k}.onnx`);
+    if (!r.ok) throw new Error(`Étape ${k} introuvable (${r.status}).`);
+    etapes.push(await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {
+      executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }],
+      externalData: poids.map(({ path, data }) => ({ path, data }))
+    }));
+  }
+}
+
+async function voirParEtapes({ pixel_values, image_grid_thw }) {
+  const t = { pixel_values: new ort.Tensor('float32', pixel_values.data, pixel_values.dims),
+              image_grid_thw: new ort.Tensor('int64', image_grid_thw.data, image_grid_thw.dims) };
+  let pire = 0;
+  for (const e of etapes) {
+    const debut = performance.now();
+    // Les résultats reviennent en mémoire centrale : l'étape suivante ne part que quand celle-ci est finie.
+    Object.assign(t, await e.run(Object.fromEntries(e.inputNames.map(n => [n, t[n]]))));
+    pire = Math.max(pire, performance.now() - debut);
+  }
+  return { data: t.image_features.data, dims: t.image_features.dims, pire };
+}
+
 function preparer({ data, width, height, consigne = 'Text Recognition:' }) {
   const image = new tf.RawImage(new Uint8ClampedArray(data), width, height, 4).rgb();
   const invite = processor.apply_chat_template(
@@ -90,14 +127,14 @@ async function voir(m) {
   let differents = false;
   for (let i = 7; i < px.length && !differents; i += 7) differents = Math.abs(px[i] - px[i - 7]) > 0.5;
   if (!differents) throw new Error('image vide');
-  const r = await model.encode_image({ pixel_values, image_grid_thw });
+  const r = etapes ? await voirParEtapes({ pixel_values, image_grid_thw }) : await model.encode_image({ pixel_values, image_grid_thw });
   const traits = Float32Array.from(r.data), dims = [...r.dims];
   r.dispose?.();
   // Une puce graphique saturée peut rendre n'importe quoi sans erreur.
   let nuls = 0;
   for (let i = 0; i < traits.length; i += 101) { if (!Number.isFinite(traits[i])) throw new Error('calcul faux'); if (traits[i] === 0) nuls++; }
   if (nuls > traits.length / 101 / 2) throw new Error('calcul vide');
-  return { traits, dims };
+  return { traits, dims, pire: r.pire };
 }
 
 async function lire(m) {
@@ -120,7 +157,8 @@ async function lire(m) {
 // Rend la mémoire de la puce graphique tout de suite, sans attendre Safari.
 async function fermer() {
   await model?.dispose().catch(() => {});
-  (await tf?.env.backends.onnx.webgpu?.device)?.destroy?.();
+  for (const e of etapes || []) await e.release().catch(() => {});
+  (await (ort?.env || tf?.env.backends.onnx).webgpu?.device)?.destroy?.();
 }
 
 const ACTIONS = { charger: m => charger(m.qualite, m.leger, m.role), voir, lire, fermer };
