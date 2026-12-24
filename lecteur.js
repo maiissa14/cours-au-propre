@@ -1,7 +1,7 @@
 // Travailleur isolé qui fait marcher GLM-OCR, une moitié à la fois pour tenir dans la mémoire de Safari :
 // « voir » transforme l'image d'un bloc en nombres, « ecrire » transforme ces nombres en texte.
 // S'il plante (puce graphique perdue), la page le supprime et en crée un neuf.
-import { nettoyer, enBoucle, vide } from './nettoyage.js?v=10';
+import { nettoyer, enBoucle, vide } from './nettoyage.js?v=21';
 import { assurer, disponible, cache, aLaDemande } from './stockage.js?v=8';
 import { creerTable } from './table.js?v=20';
 const ID = 'onnx-community/GLM-OCR-ONNX';
