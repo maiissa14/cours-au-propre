@@ -1,5 +1,6 @@
 // Travailleur isolé : charge GLM-OCR et lit un bloc d'image à la fois.
 // S'il plante (puce graphique perdue), la page le supprime et en crée un neuf.
+import { nettoyer, enBoucle } from './nettoyage.js?v=4';
 const ID = 'onnx-community/GLM-OCR-ONNX';
 let tf, processor, model;
 
@@ -15,8 +16,10 @@ async function charger(qualite) {
   model = await tf.AutoModelForImageTextToText.from_pretrained(ID, {
     device: 'webgpu',
     use_external_data_format: true,
-    dtype: { embed_tokens: petit, decoder_model_merged: petit,
-             vision_encoder: qualite === 'precis' && f16 ? 'fp16' : petit },
+    // Tout en version compressée, le modèle perd des colonnes de matrices : une des deux parties reste en fp16.
+    dtype: { embed_tokens: petit,
+             vision_encoder: qualite === 'max' ? petit : f16 ? 'fp16' : 'fp32',
+             decoder_model_merged: qualite === 'max' && f16 ? 'fp16' : petit },
     progress_callback: p => {
       if (p.status !== 'progress' || !p.file.includes('onnx')) return;
       recu[p.file] = p.loaded;
@@ -33,17 +36,18 @@ async function lire({ data, width, height, consigne }) {
     [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: consigne }] }],
     { add_generation_prompt: true });
   const entrees = await processor(invite, image);
-  let texte = '';
+  let texte = '', boucle = false;
+  const arret = new tf.InterruptableStoppingCriteria();
   const streamer = new tf.TextStreamer(processor.tokenizer, {
     skip_prompt: true, skip_special_tokens: true,
-    callback_function: t => { texte += t; postMessage({ type: 'texte', texte }); }
+    callback_function: t => { texte += t;
+      if (!boucle && enBoucle(texte)) { boucle = true; arret.interrupt(); }
+      postMessage({ type: 'texte', texte }); }
   });
-  const sortie = await model.generate({ ...entrees, max_new_tokens: 2048, streamer });
+  const sortie = await model.generate({ ...entrees, max_new_tokens: 2048, streamer, stopping_criteria: arret });
   sortie?.dispose?.();
   Object.values(entrees).forEach(t => t?.dispose?.());
-  return texte.trim()
-    .replace(/(?<!\\)\\[\[\]]/g, () => '$$')            // \[ \] devient $$
-    .replace(/(?<!\\)\\\( ?| ?(?<!\\)\\\)/g, () => '$'); // \( \) devient $
+  return { texte: nettoyer(texte), boucle };
 }
 
 onmessage = async ({ data: m }) => {

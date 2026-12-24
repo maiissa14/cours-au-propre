@@ -10,9 +10,12 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 #etat{font-weight:600}
 #apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
-<h1>Images → Markdown (essai 3)</h1>
-<p>Le calcul se fait sur votre appareil. Au premier essai, environ 800 Mo se téléchargent : faites-le en Wi-Fi.</p>
+<h1>Images → Markdown (essai 4)</h1>
+<p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent : faites-le en Wi-Fi.</p>
 <p><input type="file" id="images" accept="image/*" multiple></p>
+<p><label>Qualité <select id="qualite">
+<option value="normal">Normale (1,3 Go)</option>
+<option value="max">Maximale (1,6 Go)</option></select></label></p>
 <button id="voir">1. Voir les blocs</button>
 <button id="go">2. Convertir</button>
 <button id="dl">Télécharger le .md</button>
@@ -26,13 +29,13 @@ const LARGEUR_MAX = 1400;
 // La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
 // Un bloc trop grand est réduit, jamais coupé.
 const AIRES = [450000, 280000, 170000];
-let niveau = Math.min(Number(localStorage.getItem('niveau')) || 0, AIRES.length - 1);
+let niveau = Math.min(Number(localStorage.getItem('niveau4')) || 0, AIRES.length - 1);
 let puce = '';
 $('sortie').value = localStorage.getItem('md') || '';
 
 function baisser() {
   if (niveau >= AIRES.length - 1) return false;
-  localStorage.setItem('niveau', ++niveau);
+  localStorage.setItem('niveau4', ++niveau);
   return true;
 }
 // Si Safari a fermé la page pendant une lecture, on demandera moins de mémoire.
@@ -44,7 +47,7 @@ if (localStorage.getItem('enCours')) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=3', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=4', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -147,28 +150,40 @@ function mettreEnForme(bloc, t) {
 
 const consigne = b => b.type === 'display_formula' ? 'Formula Recognition:' : b.type === 'table' ? 'Table Recognition:' : 'Text Recognition:';
 
-let lecteur = null;
+let lecteur = null, qualiteChargee;
 async function chargerLecteur() {
-  if (lecteur) return;
+  const qualite = $('qualite').value;
+  if (lecteur && qualiteChargee === qualite) return;
+  lecteur?.arreter();
+  lecteur = null;
   const l = new Aide('lecteur.js');
   try {
     etat('Préparation de la lecture…');
-    const p = await l.demander({ type: 'charger' }, d => etat(`Téléchargement du modèle de lecture : ${d.mo} Mo sur environ 650`));
+    const p = await l.demander({ type: 'charger', qualite }, d => etat(`Chargement du modèle de lecture : ${d.mo} Mo sur environ ${qualite === 'max' ? 1520 : 1260}`));
     puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
     lecteur = l;
+    qualiteChargee = qualite;
   } catch (e) { l.arreter(); throw e; }
 }
 
 let echecsDeSuite = 0;
 async function lireBloc(page, bloc, blocs, suivi) {
+  let demande = consigne(bloc), dejaBoucle = false;
   for (let essai = 1; ; essai++) {
     await chargerLecteur();
     const { data, width, height } = extraire(page, bloc, blocs);
     try {
       localStorage.setItem('enCours', '1');
-      const t = await lecteur.demander({ type: 'lire', data: data.buffer, width, height, consigne: consigne(bloc) }, d => suivi(d.texte));
+      const t = await lecteur.demander({ type: 'lire', data: data.buffer, width, height, consigne: demande }, d => suivi(d.texte));
       echecsDeSuite = 0;
-      return mettreEnForme(bloc, t);
+      if (t.boucle && !dejaBoucle) { // seconde chance avec l'autre consigne
+        dejaBoucle = true;
+        demande = demande === 'Text Recognition:' ? 'Formula Recognition:' : 'Text Recognition:';
+        essai--;
+        continue;
+      }
+      if (t.boucle) return `**[Bloc ${bloc.numero} mal lu : à recopier à la main]**`;
+      return mettreEnForme(bloc, t.texte);
     } catch (e) {
       lecteur.arreter(); // la puce graphique peut être perdue
       lecteur = null;

@@ -1,0 +1,30 @@
+// Met au propre le LaTeX produit par le modèle.
+export function nettoyer(t) {
+  return t.trim()
+    .replace(/(?<!\\)\\[\[\]]/g, () => '$$')            // \[ \] devient $$
+    .replace(/(?<!\\)\\\( ?| ?(?<!\\)\\\)/g, () => '$') // \( \) devient $
+    // « $ x $ » ne s'affiche pas partout comme une formule : on écrit « $x$ »
+    .replace(/(?<![\\$])\$(?!\$)([^$]+?)(?<![\\$])\$(?!\$)/g, (_, f) => '$' + f.trim() + '$')
+    .replace(/(\$) (?=[,.](?:\s|$))/g, '$1')
+    // \operatorname {V e c t} devient \operatorname{Vect}
+    .replace(/\\(operatorname|mathrm)\s*\{([A-Za-z](?: [A-Za-z])+)\}/g, (_, c, m) => `\\${c}{${m.replace(/ /g, '')}}`)
+    // le nombre de colonnes annoncé doit correspondre à la matrice
+    .replace(/\\begin\{array\}\s*\{([c ]+)\}((?:(?!\\begin\{array\})[\s\S])*?)\\end\{array\}/g, (_, spec, corps) => {
+      const n = Math.max(...corps.split('\\\\').map(l => (l.match(/(?<!\\)&/g) || []).length + 1));
+      return `\\begin{array}{${'c'.repeat(Math.max(n, 1))}}${corps}\\end{array}`;
+    });
+}
+
+// Vrai si la fin du texte répète le même motif sans s'arrêter.
+export function enBoucle(t) {
+  const fin = t.slice(-700);
+  for (let p = 2; p <= 60; p++) {
+    const n = Math.max(20 * p, 240);
+    if (n > fin.length) continue;
+    let i = fin.length - 1;
+    const stop = fin.length - n;
+    while (i - p >= stop && fin[i] === fin[i - p]) i--;
+    if (i - p < stop) return true;
+  }
+  return false;
+}
