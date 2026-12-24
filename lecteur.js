@@ -3,13 +3,14 @@
 // S'il plante (puce graphique perdue), la page le supprime et en crée un neuf.
 import { nettoyer, enBoucle, vide } from './nettoyage.js?v=10';
 import { assurer, disponible, cache, aLaDemande } from './stockage.js?v=8';
+import { creerTable } from './table.js?v=20';
 const ID = 'onnx-community/GLM-OCR-ONNX';
 const FICHIERS = `https://huggingface.co/${ID}/resolve/main/`;
 // Modèle ONNX minuscule qui prend la place de la moitié non utilisée.
 const FACTICE = Uint8Array.from(atob('CAg6NwoQCgF4EgF5IghJZGVudGl0eRIBdloPCgF4EgoKCAgBEgQKAggBYg8KAXkSCgoICAESBAoCCAFCBAoAEBE='), c => c.charCodeAt(0));
-const PARTIES = { voir: ['vision_encoder'], ecrire: ['embed_tokens', 'decoder_model_merged'] };
+const PARTIES = { voir: ['vision_encoder'], ecrire: ['decoder_model_merged'] }; // la table des mots est lue par table.js
 const ETAPES = 8;
-let tf, processor, model, ort, etapes;
+let tf, processor, model, ort, etapes, fichierTable;
 
 async function charger(qualite, leger, role) {
   if (!navigator.gpu) throw new Error("Ce navigateur ne donne pas accès à la puce graphique (WebGPU). Mettez iPadOS à jour.");
@@ -79,6 +80,11 @@ async function charger(qualite, leger, role) {
     }
   });
   poids.forEach(p => p.fermer());
+  if (garde && role === 'ecrire') {
+    fichierTable = await aLaDemande(`${FICHIERS}onnx/embed_tokens_${dtype.embed_tokens}.onnx_data`);
+    const table = creerTable((a, b) => fichierTable.data.subarray(a, b), dtype.embed_tokens === 'q4f16');
+    model.encode_text = async ({ input_ids }) => new tf.Tensor('float32', table(input_ids.data), [...input_ids.dims, 1536]);
+  }
   const l = adaptateur.limits;
   return { tout: !garde, f16, tampon: l.maxBufferSize, liaison: l.maxStorageBufferBindingSize };
 }
@@ -91,6 +97,10 @@ async function chargerEtapes(version, poids, onnx) {
   ort.env.wasm.numThreads = 1;
   ort.env.logLevel = 'error';
   etapes = [];
+  // Une minuscule image traverse chaque morceau dès qu'il est chargé. La puce doit alors avoir fini de ranger
+  // ses poids (110 Mo) et rendre leur copie provisoire avant le morceau suivant, au lieu de 870 Mo d'un coup.
+  const essai = { pixel_values: new ort.Tensor('float32', new Float32Array(64 * 1176), [64, 1176]),
+                  image_grid_thw: new ort.Tensor('int64', BigInt64Array.of(1n, 8n, 8n), [1, 3]) };
   for (let k = 1; k <= ETAPES; k++) {
     const r = await fetch(`vision/${version}-${k}.onnx`);
     if (!r.ok) throw new Error(`Étape ${k} introuvable (${r.status}).`);
@@ -98,8 +108,13 @@ async function chargerEtapes(version, poids, onnx) {
       executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }],
       externalData: poids.map(({ path, data }) => ({ path, data }))
     }));
+    await avancer(etapes.at(-1), essai);
+    await (await ort.env.webgpu.device)?.queue.onSubmittedWorkDone();
   }
 }
+
+// Fait un des calculs ; les résultats reviennent en mémoire centrale, donc il est fini quand la fonction rend la main.
+const avancer = async (e, t) => Object.assign(t, await e.run(Object.fromEntries(e.inputNames.map(n => [n, t[n]]))));
 
 async function voirParEtapes({ pixel_values, image_grid_thw }) {
   const t = { pixel_values: new ort.Tensor('float32', pixel_values.data, pixel_values.dims),
@@ -107,8 +122,7 @@ async function voirParEtapes({ pixel_values, image_grid_thw }) {
   let pire = 0;
   for (const e of etapes) {
     const debut = performance.now();
-    // Les résultats reviennent en mémoire centrale : l'étape suivante ne part que quand celle-ci est finie.
-    Object.assign(t, await e.run(Object.fromEntries(e.inputNames.map(n => [n, t[n]]))));
+    await avancer(e, t);
     pire = Math.max(pire, performance.now() - debut);
   }
   return { data: t.image_features.data, dims: t.image_features.dims, pire };
@@ -156,6 +170,7 @@ async function lire(m) {
 
 // Rend la mémoire de la puce graphique tout de suite, sans attendre Safari.
 async function fermer() {
+  fichierTable?.fermer();
   await model?.dispose().catch(() => {});
   for (const e of etapes || []) await e.release().catch(() => {});
   (await (ort?.env || tf?.env.backends.onnx).webgpu?.device)?.destroy?.();
