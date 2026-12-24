@@ -64,6 +64,25 @@ async function telecharger(url, suivi = () => {}) {
   return reseau;
 }
 
+// Donne à ONNX Runtime un fichier enregistré sans le charger en mémoire : il le lit morceau par morceau.
+// (ORT 1.31 ne se sert que de byteLength et de subarray ; il copie chaque morceau avant le suivant.)
+export async function aLaDemande(url) {
+  const h = await (await (await ouvrir()).getFileHandle(nom(url))).createSyncAccessHandle();
+  const taille = h.getSize(), data = new Uint8Array(0);
+  let tampon = new ArrayBuffer(0);
+  Object.defineProperties(data, {
+    byteLength: { get: () => taille },
+    length: { get: () => taille },
+    subarray: { value(a = 0, b = taille) {
+      if (tampon.byteLength < b - a) tampon = new ArrayBuffer(b - a);
+      const m = new Uint8Array(tampon, 0, b - a);
+      if (h.read(m, { at: a }) !== b - a) throw new Error('Modèle enregistré incomplet.');
+      return m;
+    } }
+  });
+  return { data, fermer() { h.close(); tampon = null; } };
+}
+
 export const disponible = async () => {
   try { await ouvrir(); return typeof FileSystemFileHandle.prototype.createSyncAccessHandle === 'function'; } catch { return false; }
 };

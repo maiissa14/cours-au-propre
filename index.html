@@ -10,7 +10,7 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 #etat{font-weight:600}
 #apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
-<h1>PDF ou images → Markdown (essai 7)</h1>
+<h1>PDF ou images → Markdown (essai 8)</h1>
 <p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent et restent sur l’appareil : faites-le en Wi-Fi.</p>
 <p><input type="file" id="images" accept="application/pdf,image/*" multiple></p>
 <p><label>Pages à lire <input id="pages" placeholder="toutes" size="12"></label>
@@ -18,6 +18,7 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <p><label>Qualité <select id="qualite">
 <option value="normal">Normale (1,3 Go)</option>
 <option value="max">Maximale (1,6 Go)</option></select></label></p>
+<p><label><input type="checkbox" id="entetes"> Garder les en-têtes et pieds de page</label></p>
 <button id="voir">1. Voir les blocs</button>
 <button id="go">2. Convertir</button>
 <button id="reprendre" hidden></button>
@@ -56,7 +57,7 @@ if (localStorage.getItem('enCours')) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=7', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=8', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -115,6 +116,7 @@ async function reperer(liste, apres = () => {}) {
       resultats.push(blocs);
       await apres(i, blocs);
       if (i < 3) apercu(page, blocs);
+      else page.width = page.height = 0; // libère la mémoire
     }
     return resultats;
   } finally {
@@ -166,23 +168,39 @@ let lecteur = null, qualiteChargee, sansStockage = false;
 async function chargerLecteur() {
   const qualite = $('qualite').value;
   if (lecteur && qualiteChargee === qualite) return;
-  lecteur?.arreter();
+  if (lecteur) await liberer();
+  for (let essai = 1; ; essai++) {
+    const l = new Aide('lecteur.js');
+    try {
+      etat('Préparation de la lecture…');
+      const p = await l.demander({ type: 'charger', qualite, leger: moteurLeger }, d => {
+        const total = qualite === 'max' ? 1480 : 1260;
+        if (d.type === 'telechargement') etat(`Modèle : ${d.mo} Mo sur environ ${total}…`);
+        else if (d.type === 'enregistre') etat(d.reseau ? 'Modèle enregistré sur l’appareil. Préparation…' : 'Modèle déjà sur l’appareil. Préparation…');
+        else if (d.type === 'sansStockage') sansStockage = true;
+        else if (d.type === 'chargement' && sansStockage) etat(`Navigation privée ? Le modèle ne peut pas être gardé. Téléchargement : ${d.mo} Mo`);
+      });
+      puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
+      lecteur = l;
+      qualiteChargee = qualite;
+      return;
+    } catch (e) {
+      l.arreter();
+      const memoire = /memory|backend/i.test(e.message);
+      if (memoire && essai >= 4) throw new Error('la mémoire de l’appareil est pleine. Vos pages terminées sont enregistrées : fermez cet onglet, rouvrez le site et touchez « Reprendre le lot ».');
+      if (!memoire) throw e;
+      etat('Mémoire pleine : attente avant de continuer…'); // Safari met du temps à la rendre
+      await pause(5000 * essai);
+    }
+  }
+}
+
+const pause = ms => new Promise(ok => setTimeout(ok, ms));
+let moteurLeger = true, dejaLu = false;
+async function liberer() {
+  lecteur.arreter();
   lecteur = null;
-  const l = new Aide('lecteur.js');
-  try {
-    etat('Préparation de la lecture…');
-    const p = await l.demander({ type: 'charger', qualite }, d => {
-      const total = qualite === 'max' ? 1480 : 1260;
-      if (d.type === 'telechargement') etat(`Modèle : ${d.mo} Mo sur environ ${total}…`);
-      else if (d.type === 'enregistre') etat(d.reseau ? 'Modèle enregistré sur l’appareil. Préparation…' : 'Modèle déjà sur l’appareil. Préparation…');
-      else if (d.type === 'sansStockage') sansStockage = true;
-      else if (d.type === 'chargement') etat(sansStockage ? `Navigation privée ? Le modèle ne peut pas être gardé. Téléchargement : ${d.mo} Mo`
-        : `Modèle déjà sur l’appareil. Mise en mémoire : ${d.mo} Mo sur environ ${total}`);
-    });
-    puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
-    lecteur = l;
-    qualiteChargee = qualite;
-  } catch (e) { l.arreter(); throw e; }
+  await pause(3000);
 }
 
 let echecsDeSuite = 0;
@@ -195,6 +213,7 @@ async function lireBloc(page, bloc, blocs, suivi) {
       localStorage.setItem('enCours', '1');
       const t = await lecteur.demander({ type: 'lire', data: data.buffer, width, height, consigne: demande }, d => suivi(d.texte));
       echecsDeSuite = 0;
+      dejaLu = true;
       if (t.boucle && !dejaBoucle) { // seconde chance avec l'autre consigne
         dejaBoucle = true;
         demande = demande === 'Text Recognition:' ? 'Formula Recognition:' : 'Text Recognition:';
@@ -204,8 +223,8 @@ async function lireBloc(page, bloc, blocs, suivi) {
       if (t.boucle) return '[ILLISIBLE]';
       return compacter(mettreEnForme(bloc, t.texte));
     } catch (e) {
-      lecteur.arreter(); // la puce graphique peut être perdue
-      lecteur = null;
+      await liberer(); // la puce graphique peut être perdue
+      if (!dejaLu) moteurLeger = !moteurLeger; // ce navigateur préfère peut-être l'autre version du moteur
       if (essai === 1) { baisser(); continue; }
       if (++echecsDeSuite >= 2) throw new Error(`La lecture échoue sur cet appareil. Détail : ${e.message} (${puce}, bloc ${width}×${height})`);
       return '[ILLISIBLE]';
@@ -229,6 +248,10 @@ function decouperFigure(grande, page, b) {
 
 const texteDe = pages => pages.filter(p => p.texte).map(p => p.texte).join('\n\n');
 const duree = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`;
+
+const ENTETES = ['header', 'footer', 'number'];
+$('entetes').checked = localStorage.getItem('entetes') === '1';
+$('entetes').onchange = () => localStorage.setItem('entetes', $('entetes').checked ? '1' : '');
 
 async function convertir() {
   const pages = await travail.pages(), aFaire = pages.filter(p => !p.fini);
@@ -255,9 +278,10 @@ async function convertir() {
       morceaux.push('[ILLISIBLE]');
     } else {
       const fichier = await travail.image(p), page = await ouvrir(fichier);
+      await travail.oublierPdf(); // libère la mémoire pendant la lecture
       let grande;
       for (const b of blocs) {
-        if (b.ignore) continue;
+        if (b.ignore && !($('entetes').checked && ENTETES.includes(b.type))) continue;
         const reste = n ? ` — encore environ ${duree((Date.now() - debut) / 1000 / n * (aFaire.length - n))}` : '';
         etat(`Page ${p.i + 1}/${pages.length}, bloc ${b.numero}/${blocs.length}${reste}`);
         if (b.figure) {
@@ -283,7 +307,7 @@ async function convertir() {
 }
 
 async function lancer(action) {
-  const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie', 'pages', 'numero'];
+  const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie', 'pages', 'numero', 'entetes'];
   boutons.forEach(b => $(b).disabled = true);
   let veille;
   try {
