@@ -67,7 +67,7 @@ async function charger(qualite, leger, role) {
     device: 'webgpu',
     use_external_data_format: !garde,
     session_options: {
-      executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }], // rend la mémoire après chaque calcul
+      executionProviders: ['webgpu'], // réutilise ses tampons : l'écriture en redemande à chaque mot
       extra: { optimization: { constant_folding_max_output_size_in_bytes: '16777216' } }, // pas de copie des gros poids
       ...(garde && { externalData: poids.map(({ path, data }) => ({ path, data })) })
     },
