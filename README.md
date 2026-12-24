@@ -4,6 +4,9 @@ Page web qui transcrit des images de cours de maths en Markdown (formules en LaT
 [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR). Le calcul se fait sur l'appareil, dans le navigateur (WebGPU) :
 les images ne sont pas envoyées à un serveur.
 
-**Version d'essai** : la lecture d'une page complète n'a pas encore été vérifiée dans un navigateur.
+Fonctionnement : [PP-DocLayoutV3](https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx) repère les blocs
+(paragraphes, formules, titres, figures), puis GLM-OCR lit chaque bloc en entier. Les figures ne sont pas transcrites.
 
-Adresse (une fois GitHub Pages activé) : https://maiissa14.github.io/images-vers-markdown/
+**Version d'essai** : le repérage des blocs est vérifié, la lecture sur iPad reste à confirmer.
+
+Adresse : https://maiissa14.github.io/images-vers-markdown/

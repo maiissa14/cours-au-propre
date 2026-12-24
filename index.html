@@ -3,113 +3,63 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Images de maths vers Markdown</title>
 <style>
-body{font-family:system-ui,sans-serif;max-width:720px;margin:auto;padding:16px;line-height:1.5}
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;line-height:1.5}
 button,input,select{font:inherit;padding:10px;margin:4px 0;max-width:100%}
-textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace}
+textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font-size:16px}
 #etat{font-weight:600}
+#apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
-<h1>Images → Markdown (essai)</h1>
-<p>Le calcul se fait sur votre appareil. Au premier essai, le modèle se télécharge : faites-le en Wi-Fi.</p>
-<p><label>Qualité <select id="qualite">
-<option value="leger">Légère (environ 650 Mo)</option>
-<option value="precis">Meilleure (environ 1,3 Go)</option></select></label></p>
+<h1>Images → Markdown (essai 3)</h1>
+<p>Le calcul se fait sur votre appareil. Au premier essai, environ 800 Mo se téléchargent : faites-le en Wi-Fi.</p>
 <p><input type="file" id="images" accept="image/*" multiple></p>
-<button id="go">Convertir</button>
+<button id="voir">1. Voir les blocs</button>
+<button id="go">2. Convertir</button>
 <button id="dl">Télécharger le .md</button>
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
+<div id="apercus"></div>
 <script type="module">
 const $ = id => document.getElementById(id);
 const etat = t => $('etat').textContent = t;
-const ID = 'onnx-community/GLM-OCR-ONNX';
 const LARGEUR_MAX = 1400;
-const AIRE_MAX = 450000; // pixels par bande : au-delà, la puce graphique de l'iPad risque d'abandonner
-let tf, processor, model, chargee;
+// La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
+// Un bloc trop grand est réduit, jamais coupé.
+const AIRES = [450000, 280000, 170000];
+let niveau = Math.min(Number(localStorage.getItem('niveau')) || 0, AIRES.length - 1);
+let puce = '';
 $('sortie').value = localStorage.getItem('md') || '';
 
-async function charger() {
-  const q = $('qualite').value;
-  if (chargee === q) return;
-  if (!navigator.gpu) throw new Error("Ce navigateur ne donne pas accès à la puce graphique (WebGPU). Mettez iPadOS à jour.");
-  const adaptateur = await navigator.gpu.requestAdapter();
-  if (!adaptateur) throw new Error('Puce graphique indisponible.');
-  const f16 = adaptateur.features.has('shader-f16');
-  etat('Chargement du programme…');
-  tf ??= await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
-  if (model) await model.dispose().catch(() => {});
-  model = null;
-  const petit = f16 ? 'q4f16' : 'q4';
-  const total = {};
-  processor = await tf.AutoProcessor.from_pretrained(ID);
-  model = await tf.AutoModelForImageTextToText.from_pretrained(ID, {
-    device: 'webgpu',
-    use_external_data_format: true,
-    dtype: { embed_tokens: petit, decoder_model_merged: petit,
-             vision_encoder: q === 'precis' && f16 ? 'fp16' : petit },
-    progress_callback: p => {
-      if (p.status !== 'progress' || !p.file.includes('onnx')) return;
-      total[p.file] = [p.loaded, p.total];
-      const mo = Object.values(total).reduce((s, v) => s + v[0], 0) / 1e6;
-      etat(`Chargement du modèle : ${Math.round(mo)} Mo`);
-    }
-  });
-  chargee = q;
+function baisser() {
+  if (niveau >= AIRES.length - 1) return false;
+  localStorage.setItem('niveau', ++niveau);
+  return true;
+}
+// Si Safari a fermé la page pendant une lecture, on demandera moins de mémoire.
+if (localStorage.getItem('enCours')) {
+  localStorage.removeItem('enCours');
+  baisser();
+  etat('Safari a fermé la page pendant la lecture (mémoire). Réessayez : les blocs seront plus légers.');
 }
 
-// Encre par ligne de pixels, quel que soit le fond (clair ou sombre).
-// Les longs traits verticaux (cadres) sont ignorés : ils n'empêchent pas de couper entre deux lignes.
-function encreParLigne(pixels, largeur, hauteur) {
-  const histo = new Uint32Array(256);
-  for (let i = 0; i < pixels.length; i += 4) histo[pixels[i]]++;
-  const fond = histo.indexOf(Math.max(...histo));
-  const TRAIT = 150;
-  const encre = new Uint32Array(hauteur);
-  for (let x = 0; x < largeur; x++) {
-    let debut = -1;
-    for (let y = 0; y <= hauteur; y++) {
-      const noir = y < hauteur && Math.abs(pixels[(y * largeur + x) * 4] - fond) > 90;
-      if (noir && debut < 0) debut = y;
-      if (!noir && debut >= 0) {
-        if (y - debut < TRAIT) for (let j = debut; j < y; j++) encre[j]++;
-        debut = -1;
-      }
-    }
+// Programme isolé : s'il plante, on le supprime et on en crée un neuf.
+class Aide {
+  constructor(fichier) { this.w = new Worker(fichier + '?v=3', { type: 'module' }); }
+  demander(message, suivi = () => {}) {
+    return new Promise((ok, echec) => {
+      this.w.onmessage = ({ data }) => {
+        if (data.type === 'fini') ok(data.valeur);
+        else if (data.type === 'erreur') echec(new Error(data.message));
+        else suivi(data);
+      };
+      this.w.onerror = e => echec(new Error(e.message || 'Le programme s’est arrêté.'));
+      this.w.postMessage(message);
+    });
   }
-  return encre;
+  arreter() { this.w.terminate(); }
 }
 
-// Coupe la page en bandes [haut, hauteur, coupe douteuse ?] dans les espaces vides entre deux lignes.
-function coupures(encre, hMax) {
-  const hauteur = encre.length;
-  // milieu du plus grand espace vide entre deux ordonnées
-  const vide = (a, b) => {
-    let debut = -1, long = 2, milieu = -1;
-    for (let y = a; y <= Math.min(b, hauteur - 1); y++) {
-      if (encre[y] > 2) { debut = -1; continue; }
-      if (debut < 0) debut = y;
-      if (y - debut + 1 > long) { long = y - debut + 1; milieu = debut + (long >> 1); }
-    }
-    return milieu;
-  };
-  const bandes = [];
-  let haut = 0;
-  while (hauteur - haut > hMax) {
-    let coupe = vide(haut + (hMax >> 1), haut + hMax);
-    if (coupe < 0) coupe = vide(haut + Math.floor(hMax / 6), haut + (hMax >> 1)); // bande plus courte
-    if (coupe < 0) coupe = vide(haut + hMax, haut + Math.floor(hMax * 1.5));      // ou un peu plus haute
-    const douteuse = coupe < 0;
-    if (douteuse) {
-      coupe = haut + hMax;
-      for (let y = haut + (hMax >> 1); y < haut + hMax; y++) if (encre[y] < encre[coupe]) coupe = y;
-    }
-    bandes.push([haut, coupe - haut, douteuse]);
-    haut = coupe;
-  }
-  bandes.push([haut, hauteur - haut, false]);
-  return bandes;
-}
-
-async function decouper(fichier) {
+async function ouvrir(fichier) {
   const bitmap = await createImageBitmap(fichier);
   const k = Math.min(1, LARGEUR_MAX / bitmap.width);
   const c = document.createElement('canvas');
@@ -120,82 +70,161 @@ async function decouper(fichier) {
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bitmap, 0, 0, c.width, c.height);
   bitmap.close();
-  const pixels = g.getImageData(0, 0, c.width, c.height).data;
-  const encre = encreParLigne(pixels, c.width, c.height);
-  return coupures(encre, Math.floor(AIRE_MAX / c.width))
-    .filter(([y, h]) => encre.subarray(y, y + h).some(n => n > 2)) // ignore les bandes vides
-    .map(([y, h, douteuse]) => {
-      const bande = document.createElement('canvas');
-      bande.width = c.width;
-      bande.height = h;
-      bande.getContext('2d').drawImage(c, 0, y, c.width, h, 0, 0, c.width, h);
-      return { bande, douteuse };
-    });
-}
-
-async function lire(fichier, progres) {
-  const bandes = await decouper(fichier);
-  const textes = [];
-  for (const [i, { bande, douteuse }] of bandes.entries()) {
-    etat(`${progres.titre} : bande ${i + 1}/${bandes.length}…`);
-    textes.push(await lireBande(bande, t => progres([...textes, t].join('\n\n'))));
-    if (douteuse) textes.push('**[Coupure à vérifier ici]**');
+  // Couleur du fond : la plus fréquente de la page.
+  const d = g.getImageData(0, 0, c.width, c.height).data, n = new Map();
+  for (let i = 0; i < d.length; i += 4 * 97) {
+    const rvb = `${d[i]},${d[i + 1]},${d[i + 2]}`;
+    n.set(rvb, (n.get(rvb) || 0) + 1);
   }
-  return textes.filter(Boolean).join('\n\n');
+  c.fond = `rgb(${[...n].reduce((a, b) => b[1] > a[1] ? b : a)[0]})`;
+  return c;
 }
 
-async function lireBande(bande, progres) {
-  const image = tf.RawImage.fromCanvas(bande).rgb();
-  const invite = processor.apply_chat_template(
-    [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: 'Text Recognition:' }] }],
-    { add_generation_prompt: true });
-  const entrees = await processor(invite, image);
-  let texte = '';
-  const streamer = new tf.TextStreamer(processor.tokenizer, {
-    skip_prompt: true, skip_special_tokens: true,
-    callback_function: t => { texte += t; progres(texte); }
-  });
-  const sortie = await model.generate({ ...entrees, max_new_tokens: 4096, streamer });
-  sortie?.dispose?.();
-  Object.values(entrees).forEach(t => t?.dispose?.());
-  return texte.trim()
-    .replace(/(?<!\\)\\[\[\]]/g, () => '$$')            // \[ \] devient $$
-    .replace(/(?<!\\)\\\( ?| ?(?<!\\)\\\)/g, () => '$'); // \( \) devient $
+const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer;
+
+async function reperer(fichiers) {
+  const aide = new Aide('reperage.js');
+  try {
+    etat('Préparation du repérage…');
+    await aide.demander({ type: 'charger' }, d => etat(`Téléchargement du repérage : ${d.mo} / 131 Mo`));
+    const resultats = [];
+    $('apercus').replaceChildren();
+    for (const [i, f] of fichiers.entries()) {
+      etat(`Repérage des blocs : page ${i + 1}/${fichiers.length}…`);
+      const page = await ouvrir(f);
+      const petite = document.createElement('canvas');
+      petite.width = petite.height = 800;
+      const g = petite.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(page, 0, 0, 800, 800);
+      const blocs = await aide.demander({ type: 'reperer', page: pixels(page), petite: pixels(petite),
+        largeur: page.width, hauteur: page.height });
+      resultats.push(blocs);
+      if (i < 3) apercu(page, blocs);
+    }
+    return resultats;
+  } finally {
+    aide.arreter(); // libère la mémoire avant de charger le modèle de lecture
+  }
 }
 
-$('go').onclick = async () => {
+function apercu(page, blocs) {
+  const g = page.getContext('2d');
+  g.font = 'bold 22px system-ui';
+  g.lineWidth = 3;
+  for (const b of blocs) {
+    g.strokeStyle = g.fillStyle = b.ignore ? '#888' : b.figure ? '#c60' : b.reste ? '#a0a' : b.type === 'display_formula' ? '#080' : '#06c';
+    g.strokeRect(b.x1 - 4, b.y1 - 4, b.x2 - b.x1 + 8, b.y2 - b.y1 + 8);
+    g.fillText(b.numero, Math.max(2, b.x1 - 36), b.y1 + 20);
+  }
+  $('apercus').append(page);
+}
+
+function extraire(page, bloc, blocs) {
+  const M = 8, l = bloc.x2 - bloc.x1, h = bloc.y2 - bloc.y1;
+  const k = Math.min(1, Math.sqrt(AIRES[niveau] / ((l + 2 * M) * (h + 2 * M))));
+  const c = document.createElement('canvas');
+  c.width = Math.max(28, Math.round((l + 2 * M) * k));
+  c.height = Math.max(28, Math.round((h + 2 * M) * k));
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = page.fond;
+  g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = 'high';
+  g.setTransform(k, 0, 0, k, (M - bloc.x1) * k, (M - bloc.y1) * k);
+  g.drawImage(page, 0, 0);
+  // Un bloc récupéré ne doit pas relire ses voisins.
+  if (bloc.reste) for (const b of blocs) if (!b.reste) g.fillRect(b.x1 - M, b.y1 - M, b.x2 - b.x1 + 2 * M, b.y2 - b.y1 + 2 * M);
+  return g.getImageData(0, 0, c.width, c.height);
+}
+
+function mettreEnForme(bloc, t) {
+  if (!t) return '';
+  if (bloc.type === 'display_formula') return /^\$\$/.test(t) ? t : `$$\n${t.replace(/^\$|\$$/g, '')}\n$$`;
+  if (bloc.type === 'doc_title') return '# ' + t.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ');
+  if (bloc.type === 'paragraph_title') return '## ' + t.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ');
+  return t;
+}
+
+const consigne = b => b.type === 'display_formula' ? 'Formula Recognition:' : b.type === 'table' ? 'Table Recognition:' : 'Text Recognition:';
+
+let lecteur = null;
+async function chargerLecteur() {
+  if (lecteur) return;
+  const l = new Aide('lecteur.js');
+  try {
+    etat('Préparation de la lecture…');
+    const p = await l.demander({ type: 'charger' }, d => etat(`Téléchargement du modèle de lecture : ${d.mo} Mo sur environ 650`));
+    puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
+    lecteur = l;
+  } catch (e) { l.arreter(); throw e; }
+}
+
+let echecsDeSuite = 0;
+async function lireBloc(page, bloc, blocs, suivi) {
+  for (let essai = 1; ; essai++) {
+    await chargerLecteur();
+    const { data, width, height } = extraire(page, bloc, blocs);
+    try {
+      localStorage.setItem('enCours', '1');
+      const t = await lecteur.demander({ type: 'lire', data: data.buffer, width, height, consigne: consigne(bloc) }, d => suivi(d.texte));
+      echecsDeSuite = 0;
+      return mettreEnForme(bloc, t);
+    } catch (e) {
+      lecteur.arreter(); // la puce graphique peut être perdue
+      lecteur = null;
+      if (essai === 1) { baisser(); continue; }
+      if (++echecsDeSuite >= 2) throw new Error(`La lecture échoue sur cet appareil. Détail : ${e.message} (${puce}, bloc ${width}×${height})`);
+      return `**[Bloc ${bloc.numero} non lu]**`;
+    } finally {
+      localStorage.removeItem('enCours');
+    }
+  }
+}
+
+async function lancer(action) {
   const fichiers = [...$('images').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
   if (!fichiers.length) return etat('Choisissez d’abord des images.');
-  $('go').disabled = true;
+  $('go').disabled = $('voir').disabled = true;
   let veille;
   try {
     veille = await navigator.wakeLock?.request('screen').catch(() => null);
-    await charger();
-    const pages = [];
-    let echecs = 0;
-    for (const [i, f] of fichiers.entries()) {
-      const debut = Date.now();
-      const progres = t => $('sortie').value = [...pages, t].join('\n\n');
-      progres.titre = `Page ${i + 1}/${fichiers.length}`;
-      try {
-        await charger(); // recharge le modèle si la page précédente l'a fait planter
-        pages.push(await lire(f, progres));
-      } catch (e) {
-        echecs++;
-        chargee = null;
-        pages.push(`**Page non convertie : ${f.name}** (${e.message || e})`);
-      }
-      $('sortie').value = pages.join('\n\n');
-      localStorage.setItem('md', $('sortie').value);
-      etat(`Page ${i + 1}/${fichiers.length} finie en ${Math.round((Date.now() - debut) / 1000)} s`);
-    }
-    etat($('etat').textContent + (echecs ? `. ${echecs} page(s) en échec.` : '. Terminé.'));
+    await action(fichiers);
   } catch (e) {
     etat('Erreur : ' + (e.message || e));
   }
   veille?.release().catch(() => {});
-  $('go').disabled = false;
-};
+  $('go').disabled = $('voir').disabled = false;
+}
+
+$('voir').onclick = () => lancer(async fichiers => {
+  const r = await reperer(fichiers);
+  etat(`Blocs trouvés : ${r.map(b => b.length).join(', ')}. Vérifiez les cadres plus bas.`);
+});
+
+$('go').onclick = () => lancer(async fichiers => {
+  const reperes = await reperer(fichiers);
+  const debut = Date.now(), pages = [];
+  echecsDeSuite = 0;
+  const montrer = morceaux => {
+    $('sortie').value = [...pages, morceaux.filter(Boolean).join('\n\n')].join('\n\n');
+    localStorage.setItem('md', $('sortie').value);
+  };
+  for (const [i, f] of fichiers.entries()) {
+    const page = await ouvrir(f), blocs = reperes[i], textes = [];
+    for (const b of blocs) {
+      if (b.ignore) continue;
+      if (b.figure) { textes.push(`*[Figure à ajouter : ${f.name}]*`); continue; }
+      const titre = `Page ${i + 1}/${fichiers.length}, bloc ${b.numero}/${blocs.length}`;
+      await chargerLecteur();
+      etat(`${titre}…`);
+      textes.push(await lireBloc(page, b, blocs, t => montrer([...textes, t])));
+      montrer(textes);
+    }
+    montrer(textes);
+    pages.push(textes.filter(Boolean).join('\n\n'));
+  }
+  etat(`Terminé : ${fichiers.length} page(s) lue(s) en ${Math.round((Date.now() - debut) / 1000)} s.`);
+});
 
 $('dl').onclick = () => {
   const a = document.createElement('a');
