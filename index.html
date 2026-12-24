@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cours de maths vers Markdown</title>
 <style>
@@ -8,8 +9,29 @@ body{font-family:system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;l
 button,input,select{font:inherit;padding:10px;margin:4px 0;max-width:100%}
 textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font-size:16px}
 #etat{font-weight:600}
+button,input:not([type=checkbox]):not([type=file]),select,textarea{border:1px solid color-mix(in srgb,CanvasText 18%,Canvas);border-radius:10px;background:color-mix(in srgb,CanvasText 9%,Canvas);color:CanvasText}
+button{padding:10px 16px}
+textarea{padding:12px}
+/* Écran de conversion : remplace les réglages, et réapparaît tel quel quand la page s'actualise. */
+#suivi{display:none;margin:12vh 0 24px;padding:24px;border-radius:18px;background:color-mix(in srgb,CanvasText 7%,Canvas)}
+#suivi h2{margin:0 0 18px;font-size:1.25rem;overflow-wrap:anywhere}
+#barre{height:12px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,CanvasText 14%,Canvas)}
+#barre div{height:100%;width:0;border-radius:6px;background:#2f7de1}
+.anime #barre div{transition:width .6s}
+#chiffres{display:flex;justify-content:space-between;gap:12px;margin:12px 0 4px;font-weight:600;font-variant-numeric:tabular-nums}
+#detail{margin:0 0 18px;font-size:.9rem;opacity:.7;min-height:1.5em}
+.conversion #suivi{display:block}
+.conversion .reglages{display:none}
 #apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
+<section id="suivi" aria-label="Conversion en cours">
+<h2 id="nom"></h2>
+<div id="barre" role="progressbar" aria-label="Pages converties"><div></div></div>
+<div id="chiffres"><span id="faites"></span><span id="temps"></span></div>
+<p id="detail"></p>
+<button id="arreter">Arrêter</button>
+</section>
+<div class="reglages">
 <h1>PDF ou images → Markdown</h1>
 <p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent et restent sur l’appareil : faites-le en Wi-Fi.</p>
 <p><input type="file" id="images" accept="application/pdf,image/*" multiple></p>
@@ -22,13 +44,33 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <button id="voir">1. Voir les blocs</button>
 <button id="go">2. Convertir</button>
 <button id="reprendre" hidden></button>
-<button id="arreter" hidden>Arrêter</button>
 <button id="dl">Télécharger le texte (.md)</button>
 <button id="zip">Télécharger avec les figures (.zip)</button>
-<p id="etat">Prêt.</p>
+<p id="etat" role="status">Prêt.</p>
+</div>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
-<div id="apercus"></div>
-<p><small>Version 14</small></p>
+<script>
+// Avant le premier affichage : remet l'écran exactement comme avant l'actualisation.
+function montrerSuivi(v) {
+  const $ = id => document.getElementById(id), pct = Math.round(1000 * v.avance / v.total) / 10;
+  $('nom').textContent = v.nom;
+  $('barre').firstElementChild.style.width = pct + '%';
+  $('barre').setAttribute('aria-valuenow', Math.round(pct));
+  $('faites').textContent = v.faites + ' / ' + v.total + (v.total > 1 ? ' pages' : ' page');
+  $('temps').textContent = v.temps;
+  $('detail').textContent = v.detail;
+}
+try {
+  const v = JSON.parse(localStorage.getItem('vue'));
+  if (localStorage.getItem('auto') && v) {
+    montrerSuivi(v);
+    document.documentElement.classList.add('conversion');
+    document.getElementById('sortie').value = localStorage.getItem('md') || '';
+  }
+} catch {}
+</script>
+<div id="apercus" class="reglages"></div>
+<p><small>Version 15</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
@@ -37,7 +79,17 @@ import { documents, pourCours } from './export.js?v=13';
 import { ouvrir, reduire, decouper, versCanvas, uniforme } from './image.js?v=10';
 import { compacter } from './nettoyage.js?v=10';
 const $ = id => document.getElementById(id);
-const etat = t => $('etat').textContent = t;
+// Pendant une conversion, les messages vont dans l'écran de suivi.
+let vue = null;
+const etat = t => {
+  $('etat').textContent = t;
+  if (vue) suivre({ detail: t });
+};
+function suivre(v) {
+  Object.assign(vue, v);
+  montrerSuivi(vue);
+  localStorage.setItem('vue', JSON.stringify(vue));
+}
 const LARGEUR = 1600; // largeur des pages, en pixels
 // La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
 // Un bloc trop grand est réduit, jamais coupé.
@@ -124,11 +176,11 @@ async function chargerLecteur(role) {
   for (let essai = 1; ; essai++) {
     const l = new Aide('lecteur.js');
     try {
-      etat(role === 'voir' ? 'Préparation : regarder les blocs…' : 'Préparation : écrire le texte…');
+      if (!vue?.detail.startsWith('Page')) etat('Préparation…');
       const p = await l.demander({ type: 'charger', qualite, leger: moteurLeger, role }, d => {
         const total = qualite === 'max' ? 1480 : 1260;
-        if (d.type === 'telechargement') etat(`Modèle : ${d.mo} Mo sur environ ${total}…`);
-        else if (d.type === 'enregistre') etat(d.reseau ? 'Modèle enregistré sur l’appareil. Préparation…' : 'Modèle déjà sur l’appareil. Préparation…');
+        if (d.type === 'telechargement') { if (d.mo < total * 0.97 && !vue?.detail.startsWith('Page')) etat(`Modèle : ${d.mo} Mo sur environ ${total}…`); }
+        else if (d.type === 'enregistre') { if (d.reseau) etat('Modèle enregistré sur l’appareil. Préparation…'); }
         else if (d.type === 'sansStockage') sansStockage = true;
         else if (d.type === 'chargement' && sansStockage) etat(`Navigation privée ? Le modèle ne peut pas être gardé. Téléchargement : ${d.mo} Mo`);
       });
@@ -244,6 +296,12 @@ $('entetes').onchange = () => localStorage.setItem('entetes', $('entetes').check
 
 async function convertir() {
   const pages = await travail.pages(), aFaire = pages.filter(p => !p.fini);
+  const nomDe = p => p.nom === 'images' ? 'Vos images' : p.nom, reprise = localStorage.getItem('auto') && JSON.parse(localStorage.getItem('vue') || 'null');
+  const faites = pages.length - aFaire.length;
+  vue = { temps: '', detail: 'Préparation…', ...reprise, nom: nomDe(aFaire[0]), faites, avance: Math.max(faites, reprise ? Math.min(reprise.avance, faites + 1) : 0), total: pages.length };
+  suivre({});
+  document.documentElement.classList.add('conversion');
+  setTimeout(() => document.documentElement.classList.add('anime'), 300);
   const sansBlocs = aFaire.filter(p => !p.blocs || p.largeur !== LARGEUR);
   if (sansBlocs.length) await reperer(sansBlocs.map(p => ({ fichier: () => travail.image(p, LARGEUR) })),
     (n, blocs) => { Object.assign(sansBlocs[n], { blocs, largeur: LARGEUR }); return travail.noter(sansBlocs[n]); });
@@ -251,7 +309,9 @@ async function convertir() {
   echecsDeSuite = 0;
   let repere = Date.now(), faitesIci = 0;
   const cleDe = p => p.cle || 'L1', numeroDe = p => p.page || p.i + 1;
-  const reste = n => stats.pages ? ` — encore environ ${duree(stats.total / 1000 / stats.pages * (aFaire.length - n))}` : '';
+  const avancer = (p, n, part, detail) => suivre({ nom: nomDe(p), faites: faites + n, detail,
+    avance: Math.max(vue.avance, faites + n + part), // la barre ne recule jamais
+    temps: stats.pages ? `Encore environ ${duree(stats.total / 1000 / stats.pages * (aFaire.length - n - part))}` : 'Calcul du temps…' });
   for (let n = 0; n < aFaire.length;) {
     // Une page à la fois : changer de moitié de modèle à chaque page vide la mémoire, sinon Safari ferme l'onglet.
     const groupe = aFaire.slice(n, n + 1), taches = new Map();
@@ -279,7 +339,7 @@ async function convertir() {
     }
     await chrono('preparer', () => chargerLecteur('voir'));
     if (!lecteur.tout) for (const [p, liste] of taches) for (const t of liste) if (t.bloc) {
-      etat(`Page ${p.i + 1}/${pages.length} : regarde le bloc ${t.bloc.numero}/${p.blocs.length}${reste(n)}`);
+      avancer(p, n, 0.3 * liste.indexOf(t) / liste.length, `Page ${p.i + 1} : regarde le bloc ${t.bloc.numero} sur ${p.blocs.length}`);
       await regarder(t);
     }
     for (const [p, liste] of taches) {
@@ -293,7 +353,7 @@ async function convertir() {
       };
       for (const t of liste) {
         if (t.bloc) {
-          etat(`Page ${p.i + 1}/${pages.length} : écrit le bloc ${t.bloc.numero}/${p.blocs.length}${reste(n)}`);
+          avancer(p, n, 0.3 + 0.7 * liste.indexOf(t) / liste.length, `Page ${p.i + 1} : écrit le bloc ${t.bloc.numero} sur ${p.blocs.length}`);
           t.texte = await ecrire(t, montrer);
           if (douteux(t)) t.texte = await photo(p, t.page, t.bloc, CALCUL, await enGrand(p)); // mieux vaut une photo qu'un texte faux
           t.traits = t.image = t.page = null; // libère la mémoire
@@ -306,6 +366,7 @@ async function convertir() {
       await travail.noter(p);
       localStorage.setItem('md', $('sortie').value);
       n++;
+      suivre({ faites: faites + n, avance: Math.max(vue.avance, faites + n) });
       stats.pages++;
       stats.total += Date.now() - repere;
       repere = Date.now();
@@ -313,8 +374,8 @@ async function convertir() {
       localStorage.removeItem('relances');
       // Safari ne rend pas toute la mémoire : on actualise la page, qui continue toute seule.
       if (++faitesIci >= 2 && n < aFaire.length) {
-        etat('Actualisation pour vider la mémoire, puis je continue…');
         if (lecteur) await liberer();
+        sessionStorage.setItem('defilement', scrollY);
         location.reload();
         await new Promise(() => {});
       }
@@ -323,6 +384,7 @@ async function convertir() {
   if (lecteur) await liberer();
   await travail.oublierPdf();
   localStorage.removeItem('auto');
+  finirSuivi();
   const parPage = nom => Math.round(stats[nom] / 1000 / Math.max(1, stats.pages));
   $('sortie').value = texteDe(pages);
   localStorage.setItem('md', $('sortie').value);
@@ -331,10 +393,15 @@ async function convertir() {
   etat(`Terminé : ${pages.length} page(s) en ${duree(stats.total / 1000)}, soit ${parPage('total')} s par page (préparer ${parPage('preparer')}, regarder ${parPage('regarder')}, écrire ${parPage('ecrire')}). ${figures - calculs} figure(s), ${calculs} calcul(s) trop compliqué(s), gardé(s) en photo.${figures ? ' Prenez le .zip pour avoir les images.' : ''}`);
 }
 
+function finirSuivi() {
+  vue = null;
+  localStorage.removeItem('vue');
+  document.documentElement.classList.remove('conversion', 'anime');
+}
+
 async function lancer(action) {
   const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie', 'pages', 'numero', 'entetes'];
   boutons.forEach(b => $(b).disabled = true);
-  $('arreter').hidden = false;
   let veille;
   try {
     await navigator.storage?.persist?.().catch(() => {}); // demande à Safari de ne pas effacer les modèles
@@ -342,9 +409,9 @@ async function lancer(action) {
     await action();
   } catch (e) {
     localStorage.removeItem('auto');
+    finirSuivi();
     etat('Erreur : ' + (e.message || e));
   }
-  $('arreter').hidden = true;
   veille?.release().catch(() => {});
   boutons.forEach(b => $(b).disabled = false);
   await proposerReprise();
@@ -440,6 +507,7 @@ $('zip').onclick = async () => {
 
 $('arreter').onclick = () => {
   localStorage.removeItem('auto');
+  localStorage.removeItem('vue');
   location.reload(); // les pages terminées sont enregistrées
 };
 
@@ -450,12 +518,12 @@ if (localStorage.getItem('auto') && !$('reprendre').hidden) {
   if (relances > 5) { // aucune page finie malgré cinq reprises
     localStorage.removeItem('auto');
     localStorage.removeItem('relances');
+    finirSuivi();
     etat('Safari ferme la page à chaque essai. Fermez les autres onglets et applications, puis touchez « Reprendre le lot ».');
   } else lancer(async () => {
-    etat('Je continue tout seul…');
-    await pause(1500);
+    scrollTo(0, Number(sessionStorage.getItem('defilement')));
     if (document.hidden) await new Promise(ok => document.addEventListener('visibilitychange', ok, { once: true }));
     await convertir();
   });
-}
+} else finirSuivi();
 </script></body></html>
