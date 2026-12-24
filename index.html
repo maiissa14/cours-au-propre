@@ -27,7 +27,7 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
-<p><small>Version 11</small></p>
+<p><small>Version 12</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
@@ -40,7 +40,7 @@ const etat = t => $('etat').textContent = t;
 const LARGEUR = 1600; // largeur des pages, en pixels
 // La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
 // Un bloc trop grand est réduit, jamais coupé.
-// Au premier problème, on traite seulement moins de pages à la fois ; les images ne sont réduites qu'ensuite.
+// Au premier problème, on réessaie tel quel ; les images ne sont réduites qu'ensuite.
 const AIRES = [450000, 450000, 280000, 170000];
 let niveau = Math.min(Number(localStorage.getItem('niveau11')) || 0, AIRES.length - 1);
 let puce = '';
@@ -55,7 +55,7 @@ function baisser() {
 if (localStorage.getItem('enCours')) {
   localStorage.removeItem('enCours');
   baisser();
-  etat('Safari a fermé la page pendant la lecture (mémoire). Touchez « Reprendre le lot » : il continuera avec moins de pages à la fois.');
+  etat('Safari a fermé la page pendant la lecture (mémoire). Touchez « Reprendre le lot » : vos pages terminées sont gardées.');
 }
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
@@ -244,8 +244,8 @@ async function convertir() {
   const cleDe = p => p.cle || 'L1', numeroDe = p => p.page || p.i + 1;
   const reste = n => n ? ` — encore environ ${duree((Date.now() - debut) / 1000 / n * (aFaire.length - n))}` : '';
   for (let n = 0; n < aFaire.length;) {
-    // Quelques pages à la fois : on regarde tous leurs blocs, puis on écrit tous leurs textes.
-    const groupe = aFaire.slice(n, n + (niveau ? 1 : 3)), taches = new Map();
+    // Une page à la fois : changer de moitié de modèle à chaque page vide la mémoire, sinon Safari ferme l'onglet.
+    const groupe = aFaire.slice(n, n + 1), taches = new Map();
     for (const p of groupe) {
       p.figures = [];
       p.essais++;
