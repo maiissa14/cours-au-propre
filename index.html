@@ -22,12 +22,13 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <button id="voir">1. Voir les blocs</button>
 <button id="go">2. Convertir</button>
 <button id="reprendre" hidden></button>
+<button id="arreter" hidden>Arrêter</button>
 <button id="dl">Télécharger le texte (.md)</button>
 <button id="zip">Télécharger avec les figures (.zip)</button>
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
-<p><small>Version 13</small></p>
+<p><small>Version 14</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
@@ -40,22 +41,16 @@ const etat = t => $('etat').textContent = t;
 const LARGEUR = 1600; // largeur des pages, en pixels
 // La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
 // Un bloc trop grand est réduit, jamais coupé.
-// Au premier problème, on réessaie tel quel ; les images ne sont réduites qu'ensuite.
-const AIRES = [450000, 450000, 280000, 170000];
-let niveau = Math.min(Number(localStorage.getItem('niveau11')) || 0, AIRES.length - 1);
+const AIRES = [450000, 220000]; // la seconde seulement pour un bloc ou une page qui a déjà échoué
+let niveau = 0;
 let puce = '';
 $('sortie').value = localStorage.getItem('md') || '';
 
-function baisser() {
-  if (niveau >= AIRES.length - 1) return false;
-  localStorage.setItem('niveau11', ++niveau);
-  return true;
-}
-// Si Safari a fermé la page pendant une lecture, on demandera moins de mémoire.
-if (localStorage.getItem('enCours')) {
-  localStorage.removeItem('enCours');
-  baisser();
-  etat('Safari a fermé la page pendant la lecture (mémoire). Touchez « Reprendre le lot » : vos pages terminées sont gardées.');
+// Temps passé dans chaque étape, gardé d'une actualisation à l'autre.
+const stats = JSON.parse(localStorage.getItem('stats') || 'null') || { pages: 0, preparer: 0, regarder: 0, ecrire: 0, total: 0 };
+async function chrono(nom, f) {
+  const t = Date.now();
+  try { return await f(); } finally { stats[nom] += Date.now() - t; }
 }
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
@@ -174,22 +169,19 @@ const decoupe = t => decouper(t.page, t.bloc, t.bloc.reste ? t.blocs.filter(b =>
 // Une étape du modèle, reprise avec un lecteur neuf si la puce graphique abandonne.
 async function etape(role, message) {
   for (let essai = 1; ; essai++) {
-    await chargerLecteur(role);
+    await chrono('preparer', () => chargerLecteur(role));
     const m = message();
     try {
-      localStorage.setItem('enCours', '1');
-      const r = await lecteur.demander(m.contenu, m.suivi);
+      const r = await chrono(role === 'voir' ? 'regarder' : 'ecrire', () => lecteur.demander(m.contenu, m.suivi));
       echecsDeSuite = 0;
       dejaLu = true;
       return r;
     } catch (e) {
       await liberer(); // la puce graphique peut être perdue
       if (!dejaLu) moteurLeger = !moteurLeger; // ce navigateur préfère peut-être l'autre version du moteur
-      if (essai === 1) { baisser(); continue; }
+      if (essai === 1) { niveau = 1; continue; }
       if (++echecsDeSuite >= 2) throw new Error(`La lecture échoue sur cet appareil. Détail : ${e.message} (${puce}, bloc ${m.contenu.width}×${m.contenu.height})`);
       return null;
-    } finally {
-      localStorage.removeItem('enCours');
     }
   }
 }
@@ -199,11 +191,12 @@ async function regarder(t) {
   Object.assign(t, r || { perdu: true });
 }
 
+let affiche = 0; // l'écran n'est rafraîchi que quatre fois par seconde
 async function ecrire(t, suivi) {
   if (t.perdu) return '[ILLISIBLE]';
   let demande = consigne(t.bloc);
   for (let essai = 1; essai <= 2; essai++) {
-    const r = await etape('ecrire', () => ({ suivi: d => suivi(d.texte),
+    const r = await etape('ecrire', () => ({ suivi: d => { if (Date.now() - affiche > 250) { affiche = Date.now(); suivi(d.texte); } },
       contenu: { type: 'lire', ...(t.image ||= decoupe(t)), consigne: demande, traits: t.traits, dims: t.dims } }));
     if (!r) break;
     if (!r.boucle) return compacter(mettreEnForme(t.bloc, r.texte));
@@ -254,21 +247,26 @@ async function convertir() {
   const sansBlocs = aFaire.filter(p => !p.blocs || p.largeur !== LARGEUR);
   if (sansBlocs.length) await reperer(sansBlocs.map(p => ({ fichier: () => travail.image(p, LARGEUR) })),
     (n, blocs) => { Object.assign(sansBlocs[n], { blocs, largeur: LARGEUR }); return travail.noter(sansBlocs[n]); });
+  localStorage.setItem('auto', '1'); // si Safari ferme la page, elle reprendra toute seule
   echecsDeSuite = 0;
-  const debut = Date.now();
+  let repere = Date.now(), faitesIci = 0;
   const cleDe = p => p.cle || 'L1', numeroDe = p => p.page || p.i + 1;
-  const reste = n => n ? ` — encore environ ${duree((Date.now() - debut) / 1000 / n * (aFaire.length - n))}` : '';
+  const reste = n => stats.pages ? ` — encore environ ${duree(stats.total / 1000 / stats.pages * (aFaire.length - n))}` : '';
   for (let n = 0; n < aFaire.length;) {
     // Une page à la fois : changer de moitié de modèle à chaque page vide la mémoire, sinon Safari ferme l'onglet.
     const groupe = aFaire.slice(n, n + 1), taches = new Map();
     for (const p of groupe) {
       p.figures = [];
       p.essais++;
+      niveau = p.essais > 2 ? 1 : 0; // cette page a déjà fait fermer Safari deux fois
       await travail.noter(p);
       const liste = [];
       taches.set(p, liste);
-      if (p.essais > 3) { liste.push({ texte: '[ILLISIBLE]' }); continue; } // cette page a déjà fait fermer Safari trois fois
       const page = await ouvrir(await travail.image(p, LARGEUR), LARGEUR);
+      if (p.essais > 3) { // trois fermetures sur cette page : on la garde entière en photo
+        liste.push({ texte: await photo(p, page, { x1: 0, y1: 0, x2: page.width, y2: page.height }, 'Page à recopier', await enGrand(p)) });
+        continue;
+      }
       await travail.oublierPdf(); // libère la mémoire pendant la lecture
       let grande;
       for (const b of p.blocs) {
@@ -279,7 +277,7 @@ async function convertir() {
         } else liste.push({ bloc: b, blocs: p.blocs, page });
       }
     }
-    await chargerLecteur('voir');
+    await chrono('preparer', () => chargerLecteur('voir'));
     if (!lecteur.tout) for (const [p, liste] of taches) for (const t of liste) if (t.bloc) {
       etat(`Page ${p.i + 1}/${pages.length} : regarde le bloc ${t.bloc.numero}/${p.blocs.length}${reste(n)}`);
       await regarder(t);
@@ -308,29 +306,45 @@ async function convertir() {
       await travail.noter(p);
       localStorage.setItem('md', $('sortie').value);
       n++;
+      stats.pages++;
+      stats.total += Date.now() - repere;
+      repere = Date.now();
+      localStorage.setItem('stats', JSON.stringify(stats));
+      localStorage.removeItem('relances');
+      // Safari ne rend pas toute la mémoire : on actualise la page, qui continue toute seule.
+      if (++faitesIci >= 2 && n < aFaire.length) {
+        etat('Actualisation pour vider la mémoire, puis je continue…');
+        if (lecteur) await liberer();
+        location.reload();
+        await new Promise(() => {});
+      }
     }
   }
   if (lecteur) await liberer();
   await travail.oublierPdf();
-  const s = (Date.now() - debut) / 1000;
+  localStorage.removeItem('auto');
+  const parPage = nom => Math.round(stats[nom] / 1000 / Math.max(1, stats.pages));
   $('sortie').value = texteDe(pages);
   localStorage.setItem('md', $('sortie').value);
   const figures = pages.reduce((t, p) => t + p.figures.length, 0);
   const calculs = ($('sortie').value.match(/!\[Calcul à recopier\]/g) || []).length;
-  etat(`Terminé : ${aFaire.length} page(s) en ${duree(s)}, soit ${Math.round(s / aFaire.length)} s par page. ${figures - calculs} figure(s), ${calculs} calcul(s) trop compliqué(s), gardé(s) en photo.${figures ? ' Prenez le .zip pour avoir les images.' : ''}`);
+  etat(`Terminé : ${pages.length} page(s) en ${duree(stats.total / 1000)}, soit ${parPage('total')} s par page (préparer ${parPage('preparer')}, regarder ${parPage('regarder')}, écrire ${parPage('ecrire')}). ${figures - calculs} figure(s), ${calculs} calcul(s) trop compliqué(s), gardé(s) en photo.${figures ? ' Prenez le .zip pour avoir les images.' : ''}`);
 }
 
 async function lancer(action) {
   const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie', 'pages', 'numero', 'entetes'];
   boutons.forEach(b => $(b).disabled = true);
+  $('arreter').hidden = false;
   let veille;
   try {
     await navigator.storage?.persist?.().catch(() => {}); // demande à Safari de ne pas effacer les modèles
     veille = await navigator.wakeLock?.request('screen').catch(() => null);
     await action();
   } catch (e) {
+    localStorage.removeItem('auto');
     etat('Erreur : ' + (e.message || e));
   }
+  $('arreter').hidden = true;
   veille?.release().catch(() => {});
   boutons.forEach(b => $(b).disabled = false);
   await proposerReprise();
@@ -392,6 +406,8 @@ $('go').onclick = async () => {
     $('sortie').value = '';
     localStorage.removeItem('md');
     await travail.nouveau(docs);
+    Object.assign(stats, { pages: 0, preparer: 0, regarder: 0, ecrire: 0, total: 0 });
+    localStorage.removeItem('stats');
     await convertir();
   });
 };
@@ -422,5 +438,24 @@ $('zip').onclick = async () => {
   enregistrer(creerZip([...docs, ...await figures()]), 'texte-et-figures.zip');
 };
 
-proposerReprise();
+$('arreter').onclick = () => {
+  localStorage.removeItem('auto');
+  location.reload(); // les pages terminées sont enregistrées
+};
+
+await proposerReprise();
+if (localStorage.getItem('auto') && !$('reprendre').hidden) {
+  const relances = Number(localStorage.getItem('relances')) + 1;
+  localStorage.setItem('relances', relances);
+  if (relances > 5) { // aucune page finie malgré cinq reprises
+    localStorage.removeItem('auto');
+    localStorage.removeItem('relances');
+    etat('Safari ferme la page à chaque essai. Fermez les autres onglets et applications, puis touchez « Reprendre le lot ».');
+  } else lancer(async () => {
+    etat('Je continue tout seul…');
+    await pause(1500);
+    if (document.hidden) await new Promise(ok => document.addEventListener('visibilitychange', ok, { once: true }));
+    await convertir();
+  });
+}
 </script></body></html>
