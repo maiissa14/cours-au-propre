@@ -9,6 +9,9 @@ body{font-family:system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;l
 button,input,select{font:inherit;padding:10px;margin:4px 0;max-width:100%}
 textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font-size:16px}
 #etat{font-weight:600}
+#boite{margin:24px 0}
+#boite summary{cursor:pointer;padding:8px 0}
+#journal{white-space:pre-wrap;font-size:.8rem;line-height:1.45}
 button,input:not([type=checkbox]):not([type=file]),select,textarea{border:1px solid color-mix(in srgb,CanvasText 18%,Canvas);border-radius:10px;background:color-mix(in srgb,CanvasText 9%,Canvas);color:CanvasText}
 button{padding:10px 16px}
 textarea{padding:12px}
@@ -70,7 +73,13 @@ try {
 } catch {}
 </script>
 <div id="apercus" class="reglages"></div>
-<p><small>Version 16</small></p>
+<details id="boite">
+<summary>Boîte noire</summary>
+<p>Les dernières actions du site. Après un plantage, copiez ce texte ou faites-en une capture d’écran.</p>
+<button id="copier">Copier</button>
+<pre id="journal"></pre>
+</details>
+<p><small>Version 17</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
@@ -99,6 +108,34 @@ const AIRES = [230000, 150000];
 let niveau = 0;
 let puce = '';
 $('sortie').value = localStorage.getItem('md') || '';
+
+// Boîte noire : chaque action est notée AVANT d'être faite, puis complétée par sa durée.
+// Après un plantage, la dernière ligne sans durée dit donc ce qui était en cours.
+const ouverture = Date.now();
+let journal = [];
+try { journal = JSON.parse(localStorage.getItem('journal')) || []; } catch {}
+function noter(texte) {
+  journal.push(`${new Date().toLocaleTimeString('fr')} (+${Math.round((Date.now() - ouverture) / 1000)} s) ${texte}`);
+  journal = journal.slice(-80);
+  localStorage.setItem('journal', JSON.stringify(journal));
+}
+async function noterPendant(texte, f) {
+  const t = Date.now();
+  noter(texte);
+  const i = journal.length - 1, ligne = journal[i];
+  const finir = fin => {
+    const k = journal.lastIndexOf(ligne);
+    if (k >= 0) journal[k] = `${ligne} → ${fin} ${((Date.now() - t) / 1000).toFixed(1)} s`;
+    localStorage.setItem('journal', JSON.stringify(journal));
+  };
+  try { const r = await f(); finir('ok'); return r; } catch (e) { finir(`ÉCHEC « ${String(e.message).slice(0, 120)} »`); throw e; }
+}
+const montrerJournal = () => $('journal').textContent = [...journal].reverse().join('\n') || 'Rien pour le moment.';
+$('boite').ontoggle = montrerJournal;
+setInterval(() => $('boite').open && montrerJournal(), 1000);
+$('copier').onclick = () => navigator.clipboard.writeText($('journal').textContent).then(() => $('copier').textContent = 'Copié', () => $('copier').textContent = 'Sélectionnez le texte à la main');
+noter(`— Ouverture, version 17${localStorage.getItem('auto') ? (sessionStorage.getItem('voulue') ? ', actualisation prévue' : ', APRÈS UN PLANTAGE ou une fermeture') : ''}`);
+sessionStorage.removeItem('voulue');
 
 // Temps passé dans chaque étape, gardé d'une actualisation à l'autre.
 const stats = JSON.parse(localStorage.getItem('stats') || 'null') || { pages: 0, preparer: 0, regarder: 0, ecrire: 0, total: 0 };
@@ -179,13 +216,13 @@ async function chargerLecteur(role) {
     const l = new Aide('lecteur.js');
     try {
       if (!vue?.detail.startsWith('Page')) etat('Préparation…');
-      const p = await l.demander({ type: 'charger', qualite, leger: moteurLeger, role }, d => {
+      const p = await noterPendant(`charge la moitié « ${role} »`, () => l.demander({ type: 'charger', qualite, leger: moteurLeger, role }, d => {
         const total = qualite === 'max' ? 1480 : 1260;
         if (d.type === 'telechargement') { if (d.mo < total * 0.97 && !vue?.detail.startsWith('Page')) etat(`Modèle : ${d.mo} Mo sur environ ${total}…`); }
         else if (d.type === 'enregistre') { if (d.reseau) etat('Modèle enregistré sur l’appareil. Préparation…'); }
         else if (d.type === 'sansStockage') sansStockage = true;
         else if (d.type === 'chargement' && sansStockage) etat(`Navigation privée ? Le modèle ne peut pas être gardé. Téléchargement : ${d.mo} Mo`);
-      });
+      }));
       puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
       lecteur = l;
       lecteur.tout = p.tout; // sans stockage, tout reste chargé d'un coup
@@ -205,6 +242,7 @@ async function chargerLecteur(role) {
 const pause = ms => new Promise(ok => setTimeout(ok, ms));
 let moteurLeger = true, dejaLu = false;
 async function liberer() {
+  noter('range la moitié en mémoire');
   const l = lecteur;
   lecteur = null;
   await Promise.race([l.demander({ type: 'fermer' }).catch(() => {}), pause(4000)]);
@@ -226,7 +264,7 @@ async function etape(role, message) {
     await chrono('preparer', () => chargerLecteur(role));
     const m = message();
     try {
-      const r = await chrono(role === 'voir' ? 'regarder' : 'ecrire', () => lecteur.demander(m.contenu, m.suivi));
+      const r = await noterPendant(`${role} ${m.nom} ${m.contenu.width}×${m.contenu.height}`, () => chrono(role === 'voir' ? 'regarder' : 'ecrire', () => lecteur.demander(m.contenu, m.suivi)));
       echecsDeSuite = 0;
       dejaLu = true;
       return r;
@@ -241,7 +279,7 @@ async function etape(role, message) {
 }
 
 async function regarder(t) {
-  const r = await etape('voir', () => { t.image = decoupe(t); return { contenu: { type: 'voir', ...t.image } }; });
+  const r = await etape('voir', () => { t.image = decoupe(t); return { nom: t.nom, contenu: { type: 'voir', ...t.image } }; });
   Object.assign(t, r || { perdu: true });
 }
 
@@ -250,7 +288,7 @@ async function ecrire(t, suivi) {
   if (t.perdu) return '[ILLISIBLE]';
   let demande = consigne(t.bloc);
   for (let essai = 1; essai <= 2; essai++) {
-    const r = await etape('ecrire', () => ({ suivi: d => { if (Date.now() - affiche > 250) { affiche = Date.now(); suivi(d.texte); } },
+    const r = await etape('ecrire', () => ({ nom: t.nom, suivi: d => { if (Date.now() - affiche > 250) { affiche = Date.now(); suivi(d.texte); } },
       contenu: { type: 'lire', ...(t.image ||= decoupe(t)), consigne: demande, traits: t.traits, dims: t.dims } }));
     if (!r) break;
     if (!r.boucle) return compacter(mettreEnForme(t.bloc, r.texte));
@@ -336,7 +374,7 @@ async function convertir() {
         if (b.figure) {
           grande ??= await enGrand(p);
           liste.push({ texte: await photo(p, page, b, b.calcul ? CALCUL : 'Figure', grande) });
-        } else liste.push({ bloc: b, blocs: p.blocs, page });
+        } else liste.push({ bloc: b, blocs: p.blocs, page, nom: `p${p.i + 1} b${b.numero}` });
       }
     }
     await chrono('preparer', () => chargerLecteur('voir'));
@@ -378,6 +416,7 @@ async function convertir() {
       if (++faitesIci >= 2 && n < aFaire.length) {
         if (lecteur) await liberer();
         sessionStorage.setItem('defilement', scrollY);
+        sessionStorage.setItem('voulue', '1');
         location.reload();
         await new Promise(() => {});
       }
@@ -508,6 +547,7 @@ $('zip').onclick = async () => {
 };
 
 $('arreter').onclick = () => {
+  noter('bouton Arrêter');
   localStorage.removeItem('auto');
   localStorage.removeItem('vue');
   location.reload(); // les pages terminées sont enregistrées
