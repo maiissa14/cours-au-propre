@@ -1,4 +1,4 @@
-import { pageEnImage, fermerPdf } from './pdf.js?v=7';
+import { pageEnImage, fermerPdf } from './pdf.js?v=10';
 // Le lot en cours, gardé sur l'appareil (IndexedDB) pour pouvoir le reprendre.
 const base = () => new Promise((ok, echec) => {
   const r = indexedDB.open('images-vers-markdown', 1);
@@ -39,10 +39,10 @@ export async function nouveau(docs) {
 export const pages = () => avec('readonly', p => p.getAll()).then(l => l || []).catch(() => []);
 const lire = cle => avec('readonly', (_, im) => im.get(cle));
 let pdfLu, clePdf;
-export async function image(p) {
+export async function image(p, largeur) {
   if (!p.pdf) { const r = await lire(p.i); return new Blob([r.octets], { type: r.type }); }
   if (clePdf !== p.pdf) { pdfLu = (await lire(p.pdf)).octets; clePdf = p.pdf; }
-  return pageEnImage(pdfLu.slice(0), p.pdf, p.page);
+  return pageEnImage(pdfLu.slice(0), p.pdf, p.page, largeur);
 }
 export function oublierPdf() { pdfLu = clePdf = null; return fermerPdf(); }
 export const noter = page => avec('readwrite', (p, im) => { p.put(page); if (page.fini && !page.pdf) im.delete(page.i); });

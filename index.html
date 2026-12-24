@@ -27,16 +27,17 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
-<p><small>Version 9</small></p>
+<p><small>Version 10</small></p>
 <script type="module">
-import * as travail from './travail.js?v=7';
+import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
-import { ouvrirPdf, lirePages, fermerPdf, pageEnImage } from './pdf.js?v=7';
+import { ouvrirPdf, lirePages, fermerPdf, pageEnImage } from './pdf.js?v=10';
 import { documents, pourCours } from './export.js?v=7';
-import { compacter } from './nettoyage.js?v=7';
+import { ouvrir, reduire, decouper, versCanvas, uniforme } from './image.js?v=10';
+import { compacter } from './nettoyage.js?v=10';
 const $ = id => document.getElementById(id);
 const etat = t => $('etat').textContent = t;
-const LARGEUR_MAX = 1400;
+const LARGEUR = 1600; // largeur des pages, en pixels
 // La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
 // Un bloc trop grand est réduit, jamais coupé.
 const AIRES = [450000, 280000, 170000];
@@ -58,7 +59,7 @@ if (localStorage.getItem('enCours')) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=8', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=10', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -73,29 +74,6 @@ class Aide {
   arreter() { this.w.terminate(); }
 }
 
-async function ouvrir(fichier, largeurMax = LARGEUR_MAX) {
-  const bitmap = await createImageBitmap(fichier);
-  const k = Math.min(1, largeurMax / bitmap.width);
-  const c = document.createElement('canvas');
-  c.width = Math.round(bitmap.width * k);
-  c.height = Math.round(bitmap.height * k);
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(bitmap, 0, 0, c.width, c.height);
-  bitmap.close();
-  // Couleur du fond : la plus fréquente de la page.
-  const d = g.getImageData(0, 0, c.width, c.height).data, n = new Map();
-  for (let i = 0; i < d.length; i += 4 * 97) {
-    const rvb = `${d[i]},${d[i + 1]},${d[i + 2]}`;
-    n.set(rvb, (n.get(rvb) || 0) + 1);
-  }
-  c.fond = `rgb(${[...n].reduce((a, b) => b[1] > a[1] ? b : a)[0]})`;
-  return c;
-}
-
-const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer;
-
 // Repère les blocs de chaque page de la liste [{ nom, fichier() }].
 async function reperer(liste, apres = () => {}) {
   const aide = new Aide('reperage.js');
@@ -106,18 +84,12 @@ async function reperer(liste, apres = () => {}) {
     $('apercus').replaceChildren();
     for (const [i, f] of liste.entries()) {
       etat(`Repérage des blocs : page ${i + 1}/${liste.length}…`);
-      const page = await ouvrir(await f.fichier());
-      const petite = document.createElement('canvas');
-      petite.width = petite.height = 800;
-      const g = petite.getContext('2d');
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(page, 0, 0, 800, 800);
-      const blocs = await aide.demander({ type: 'reperer', page: pixels(page), petite: pixels(petite),
+      const page = await ouvrir(await f.fichier(), LARGEUR), petite = reduire(page, 800, 800);
+      const blocs = await aide.demander({ type: 'reperer', page: page.data.slice().buffer, petite: petite.data.buffer,
         largeur: page.width, hauteur: page.height });
       resultats.push(blocs);
       await apres(i, blocs);
       if (i < 3) apercu(page, blocs);
-      else page.width = page.height = 0; // libère la mémoire
     }
     return resultats;
   } finally {
@@ -126,7 +98,7 @@ async function reperer(liste, apres = () => {}) {
 }
 
 function apercu(page, blocs) {
-  const g = page.getContext('2d');
+  const c = versCanvas(page), g = c.getContext('2d');
   g.font = 'bold 22px system-ui';
   g.lineWidth = 3;
   for (const b of blocs) {
@@ -134,24 +106,7 @@ function apercu(page, blocs) {
     g.strokeRect(b.x1 - 4, b.y1 - 4, b.x2 - b.x1 + 8, b.y2 - b.y1 + 8);
     g.fillText(b.numero, Math.max(2, b.x1 - 36), b.y1 + 20);
   }
-  $('apercus').append(page);
-}
-
-function extraire(page, bloc, blocs) {
-  const M = 8, l = bloc.x2 - bloc.x1, h = bloc.y2 - bloc.y1;
-  const k = Math.min(1, Math.sqrt(AIRES[niveau] / ((l + 2 * M) * (h + 2 * M))));
-  const c = document.createElement('canvas');
-  c.width = Math.max(28, Math.round((l + 2 * M) * k));
-  c.height = Math.max(28, Math.round((h + 2 * M) * k));
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = page.fond;
-  g.fillRect(0, 0, c.width, c.height);
-  g.imageSmoothingQuality = 'high';
-  g.setTransform(k, 0, 0, k, (M - bloc.x1) * k, (M - bloc.y1) * k);
-  g.drawImage(page, 0, 0);
-  // Un bloc récupéré ne doit pas relire ses voisins.
-  if (bloc.reste) for (const b of blocs) if (!b.reste) g.fillRect(b.x1 - M, b.y1 - M, b.x2 - b.x1 + 2 * M, b.y2 - b.y1 + 2 * M);
-  return g.getImageData(0, 0, c.width, c.height);
+  $('apercus').append(c);
 }
 
 function mettreEnForme(bloc, t) {
@@ -205,23 +160,29 @@ async function liberer() {
 }
 
 let echecsDeSuite = 0;
+// Un bloc voisin n'est effacé que s'il est vraiment à l'intérieur : sinon on rognerait des lettres.
+function dedans(b, g) {
+  const l = Math.min(b.x2, g.x2) - Math.max(b.x1, g.x1), h = Math.min(b.y2, g.y2) - Math.max(b.y1, g.y1);
+  return l > 0 && h > 0 && l * h > 0.7 * (b.x2 - b.x1) * (b.y2 - b.y1);
+}
 async function lireBloc(page, bloc, blocs, suivi) {
   let demande = consigne(bloc), dejaBoucle = false;
   for (let essai = 1; ; essai++) {
     await chargerLecteur();
-    const { data, width, height } = extraire(page, bloc, blocs);
+    const { data, width, height } = decouper(page, bloc, bloc.reste ? blocs.filter(b => !b.reste && dedans(b, bloc)) : [], AIRES[niveau]);
     try {
       localStorage.setItem('enCours', '1');
       const t = await lecteur.demander({ type: 'lire', data: data.buffer, width, height, consigne: demande }, d => suivi(d.texte));
       echecsDeSuite = 0;
       dejaLu = true;
-      if (t.boucle && !dejaBoucle) { // seconde chance avec l'autre consigne
+      if (t.boucle) { // rien de lisible, ou le même motif répété : on recommence avec un lecteur neuf et l'autre consigne
+        if (dejaBoucle) return '[ILLISIBLE]';
         dejaBoucle = true;
         demande = demande === 'Text Recognition:' ? 'Formula Recognition:' : 'Text Recognition:';
+        await liberer();
         essai--;
         continue;
       }
-      if (t.boucle) return '[ILLISIBLE]';
       return compacter(mettreEnForme(bloc, t.texte));
     } catch (e) {
       await liberer(); // la puce graphique peut être perdue
@@ -236,15 +197,18 @@ async function lireBloc(page, bloc, blocs, suivi) {
 }
 
 // Découpe une figure dans l'image d'origine, en pleine qualité.
-function decouperFigure(grande, page, b) {
+async function decouperFigure(grande, page, b) {
   const k = grande.width / page.width, M = 10;
-  const x = Math.max(0, b.x1 - M) * k, y = Math.max(0, b.y1 - M) * k;
-  const l = Math.min(page.width, b.x2 + M) * k - x, h = Math.min(page.height, b.y2 + M) * k - y;
-  const c = document.createElement('canvas');
-  c.width = Math.round(l);
-  c.height = Math.round(h);
-  c.getContext('2d').drawImage(grande, x, y, l, h, 0, 0, c.width, c.height);
-  return new Promise((ok, echec) => c.toBlob(async z => z ? ok(new Uint8Array(await z.arrayBuffer())) : echec(new Error('Figure illisible')), 'image/png'));
+  const x = Math.round(Math.max(0, b.x1 - M) * k), y = Math.round(Math.max(0, b.y1 - M) * k);
+  const l = Math.floor(Math.min(page.width, b.x2 + M) * k) - x, h = Math.floor(Math.min(page.height, b.y2 + M) * k) - y;
+  const z = { data: new Uint8ClampedArray(l * h * 4), width: l, height: h };
+  for (let j = 0; j < h; j++) z.data.set(grande.data.subarray(((y + j) * grande.width + x) * 4, ((y + j) * grande.width + x + l) * 4), j * l * 4);
+  for (let essai = 1; ; essai++) {
+    const png = await new Promise(ok => versCanvas(z).toBlob(ok, 'image/png'));
+    if (png && (uniforme(z) || !uniforme(await ouvrir(png, 1e9)))) return new Uint8Array(await png.arrayBuffer());
+    if (essai === 3) throw new Error('mémoire pleine (figure).');
+    await pause(2000);
+  }
 }
 
 const texteDe = pages => pages.filter(p => p.texte).map(p => p.texte).join('\n\n');
@@ -256,9 +220,9 @@ $('entetes').onchange = () => localStorage.setItem('entetes', $('entetes').check
 
 async function convertir() {
   const pages = await travail.pages(), aFaire = pages.filter(p => !p.fini);
-  const sansBlocs = aFaire.filter(p => !p.blocs);
-  if (sansBlocs.length) await reperer(sansBlocs.map(p => ({ fichier: () => travail.image(p) })),
-    (n, blocs) => { sansBlocs[n].blocs = blocs; return travail.noter(sansBlocs[n]); });
+  const sansBlocs = aFaire.filter(p => !p.blocs || p.largeur !== LARGEUR);
+  if (sansBlocs.length) await reperer(sansBlocs.map(p => ({ fichier: () => travail.image(p, LARGEUR) })),
+    (n, blocs) => { Object.assign(sansBlocs[n], { blocs, largeur: LARGEUR }); return travail.noter(sansBlocs[n]); });
   await chargerLecteur();
   echecsDeSuite = 0;
   const debut = Date.now();
@@ -278,7 +242,7 @@ async function convertir() {
     if (p.essais > 3) { // cette page a déjà fait fermer Safari trois fois
       morceaux.push('[ILLISIBLE]');
     } else {
-      const fichier = await travail.image(p), page = await ouvrir(fichier);
+      const page = await ouvrir(await travail.image(p, LARGEUR), LARGEUR);
       await travail.oublierPdf(); // libère la mémoire pendant la lecture
       let grande;
       for (const b of blocs) {
@@ -286,7 +250,7 @@ async function convertir() {
         const reste = n ? ` — encore environ ${duree((Date.now() - debut) / 1000 / n * (aFaire.length - n))}` : '';
         etat(`Page ${p.i + 1}/${pages.length}, bloc ${b.numero}/${blocs.length}${reste}`);
         if (b.figure) {
-          grande ??= await ouvrir(fichier, 4000);
+          if (!grande) { grande = await ouvrir(await travail.image(p, 2400), 4000); await travail.oublierPdf(); }
           const nom = `figures/${cle}-p${numero}-${p.figures.length + 1}.png`;
           p.figures.push({ nom, octets: await decouperFigure(grande, page, b) });
           morceaux.push(`![Figure](${nom})`);

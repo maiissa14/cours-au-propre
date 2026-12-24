@@ -91,7 +91,8 @@ export function construireBlocs(lignes, pixels, L, H) {
       const puce = g.encre > 0.8 * l * h; // carré plein : simple décoration
       const pied = blocs.some(b => IGNORES.includes(b.type) && Math.min(b.y2, g.y2) - Math.max(b.y1, g.y1) > 0.5 * h);
       const coin = (g.x1 < 12 || g.x2 > L - 12) && (g.y1 < 12 || g.y2 > H - 12) && l < L / 20; // coin d'écran
-      if (h >= 9 && l >= 9 && g.encre > 60 && !puce && !pied && !coin) restes.push(g);
+      const cadre = l > L / 10 && g.encre < 8 * h; // seulement les bords d'un encadré
+      if (h >= 9 && l >= 9 && g.encre > 60 && !puce && !pied && !coin && !cadre) restes.push(g);
       g = null;
     }
   }
@@ -100,6 +101,8 @@ export function construireBlocs(lignes, pixels, L, H) {
     const i = blocs.findIndex(b => !b.reste && (b.y1 + b.y2) / 2 > milieu);
     blocs.splice(i < 0 ? blocs.length : i, 0, r);
   }
+  // Titre courant écrit verticalement dans la marge.
+  for (const b of blocs) if (['aside_text', 'vertical_text'].includes(b.type) && b.y2 - b.y1 > 2 * (b.x2 - b.x1)) b.type = 'header';
   reconnaitreTitres(blocs, pixels, L, fond);
   return blocs.map((b, i) => ({ ...b, numero: i + 1, ignore: IGNORES.includes(b.type) ||
     (FIGURES.includes(b.type) && b.x2 - b.x1 < L / 28 && b.y2 - b.y1 < L / 28), // petit symbole décoratif

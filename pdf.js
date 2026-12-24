@@ -1,6 +1,5 @@
 // Transforme une page de PDF en image.
 const BASE = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
-const LARGEUR = 2000;
 let lib, ouvert, cle;
 
 export async function ouvrirPdf(octets, id) {
@@ -23,9 +22,9 @@ export async function fermerPdf() {
   ouvert = cle = null;
 }
 
-export async function pageEnImage(octets, id, numero) {
+export async function pageEnImage(octets, id, numero, largeur = 1600) {
   const page = await (await ouvrirPdf(octets, id)).getPage(numero);
-  const vue = page.getViewport({ scale: LARGEUR / page.getViewport({ scale: 1 }).width });
+  const vue = page.getViewport({ scale: largeur / page.getViewport({ scale: 1 }).width });
   const c = document.createElement('canvas');
   c.width = Math.round(vue.width);
   c.height = Math.round(vue.height);

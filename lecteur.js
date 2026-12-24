@@ -1,6 +1,6 @@
 // Travailleur isolé : charge GLM-OCR et lit un bloc d'image à la fois.
 // S'il plante (puce graphique perdue), la page le supprime et en crée un neuf.
-import { nettoyer, enBoucle } from './nettoyage.js?v=7';
+import { nettoyer, enBoucle, vide } from './nettoyage.js?v=10';
 import { assurer, disponible, cache, aLaDemande } from './stockage.js?v=8';
 const ID = 'onnx-community/GLM-OCR-ONNX';
 const FICHIERS = `https://huggingface.co/${ID}/resolve/main/`;
@@ -74,6 +74,10 @@ async function lire({ data, width, height, consigne }) {
     [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: consigne }] }],
     { add_generation_prompt: true });
   const entrees = await processor(invite, image);
+  const px = entrees.pixel_values.data;
+  let differents = false;
+  for (let i = 7; i < px.length && !differents; i += 7) differents = Math.abs(px[i] - px[i - 7]) > 0.5;
+  if (!differents) throw new Error('image vide');
   let texte = '', boucle = false;
   const arret = new tf.InterruptableStoppingCriteria();
   const streamer = new tf.TextStreamer(processor.tokenizer, {
@@ -85,7 +89,7 @@ async function lire({ data, width, height, consigne }) {
   const sortie = await model.generate({ ...entrees, max_new_tokens: 2048, streamer, stopping_criteria: arret });
   sortie?.dispose?.();
   Object.values(entrees).forEach(t => t?.dispose?.());
-  return { texte: nettoyer(texte), boucle };
+  return { texte: nettoyer(texte), boucle: boucle || vide(texte) };
 }
 
 onmessage = async ({ data: m }) => {
