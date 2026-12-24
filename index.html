@@ -22,7 +22,8 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace}
 const $ = id => document.getElementById(id);
 const etat = t => $('etat').textContent = t;
 const ID = 'onnx-community/GLM-OCR-ONNX';
-const COTE_MAX = 1600;
+const LARGEUR_MAX = 1400;
+const AIRE_MAX = 450000; // pixels par bande : au-delà, la puce graphique de l'iPad risque d'abandonner
 let tf, processor, model, chargee;
 $('sortie').value = localStorage.getItem('md') || '';
 
@@ -35,7 +36,8 @@ async function charger() {
   const f16 = adaptateur.features.has('shader-f16');
   etat('Chargement du programme…');
   tf ??= await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
-  if (model) await model.dispose();
+  if (model) await model.dispose().catch(() => {});
+  model = null;
   const petit = f16 ? 'q4f16' : 'q4';
   const total = {};
   processor = await tf.AutoProcessor.from_pretrained(ID);
@@ -54,22 +56,67 @@ async function charger() {
   chargee = q;
 }
 
-async function reduire(fichier) {
+// Coupe la page en bandes horizontales, de préférence dans un espace blanc entre deux lignes.
+function coupures(pixels, largeur, hauteur, hMax) {
+  const encre = y => {
+    let n = 0;
+    for (let x = 0; x < largeur; x++) if (pixels[(y * largeur + x) * 4] < 160) n++;
+    return n;
+  };
+  const bandes = [];
+  let haut = 0;
+  while (hauteur - haut > hMax) {
+    let meilleur = haut + hMax, minimum = Infinity, debut = -1, long = 0, milieu = -1;
+    for (let y = haut + Math.floor(hMax / 2); y <= haut + hMax; y++) {
+      const n = encre(y);
+      if (n < minimum) { minimum = n; meilleur = y; }
+      if (n > 2) { debut = -1; continue; }
+      if (debut < 0) debut = y;
+      if (y - debut + 1 >= long) { long = y - debut + 1; milieu = debut + Math.floor(long / 2); }
+    }
+    const coupe = milieu >= 0 ? milieu : meilleur;
+    bandes.push([haut, coupe - haut]);
+    haut = coupe;
+  }
+  bandes.push([haut, hauteur - haut]);
+  return bandes;
+}
+
+async function decouper(fichier) {
   const bitmap = await createImageBitmap(fichier);
-  const k = Math.min(1, COTE_MAX / Math.max(bitmap.width, bitmap.height));
+  const k = Math.min(1, LARGEUR_MAX / bitmap.width);
   const c = document.createElement('canvas');
   c.width = Math.round(bitmap.width * k);
   c.height = Math.round(bitmap.height * k);
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff';
   g.fillRect(0, 0, c.width, c.height);
   g.drawImage(bitmap, 0, 0, c.width, c.height);
   bitmap.close();
-  return tf.RawImage.fromCanvas(c).rgb();
+  const pixels = g.getImageData(0, 0, c.width, c.height).data;
+  return coupures(pixels, c.width, c.height, Math.floor(AIRE_MAX / c.width))
+    .filter(([y, h]) => pixels.subarray(y * c.width * 4, (y + h) * c.width * 4).some((v, i) => i % 4 === 0 && v < 160))
+    .map(([y, h]) => {
+    const bande = document.createElement('canvas');
+    bande.width = c.width;
+    bande.height = h;
+    bande.getContext('2d').drawImage(c, 0, y, c.width, h, 0, 0, c.width, h);
+    return bande;
+  });
 }
 
 async function lire(fichier, progres) {
-  const image = await reduire(fichier);
+  const bandes = await decouper(fichier);
+  const textes = [];
+  for (const [i, bande] of bandes.entries()) {
+    etat(`${progres.titre} : bande ${i + 1}/${bandes.length}…`);
+    textes.push(await lireBande(bande, t => progres([...textes, t].join('\n\n'))));
+  }
+  return textes.filter(Boolean).join('\n\n');
+}
+
+async function lireBande(bande, progres) {
+  const image = tf.RawImage.fromCanvas(bande).rgb();
   const invite = processor.apply_chat_template(
     [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: 'Text Recognition:' }] }],
     { add_generation_prompt: true });
@@ -99,11 +146,14 @@ $('go').onclick = async () => {
     let echecs = 0;
     for (const [i, f] of fichiers.entries()) {
       const debut = Date.now();
-      etat(`Page ${i + 1}/${fichiers.length} : lecture…`);
+      const progres = t => $('sortie').value = [...pages, t].join('\n\n');
+      progres.titre = `Page ${i + 1}/${fichiers.length}`;
       try {
-        pages.push(await lire(f, t => $('sortie').value = [...pages, t].join('\n\n')));
+        await charger(); // recharge le modèle si la page précédente l'a fait planter
+        pages.push(await lire(f, progres));
       } catch (e) {
         echecs++;
+        chargee = null;
         pages.push(`**Page non convertie : ${f.name}** (${e.message || e})`);
       }
       $('sortie').value = pages.join('\n\n');
