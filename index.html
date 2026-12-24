@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Images de maths vers Markdown</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:720px;margin:auto;padding:16px;line-height:1.5}
+button,input,select{font:inherit;padding:10px;margin:4px 0;max-width:100%}
+textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace}
+#etat{font-weight:600}
+</style></head><body>
+<h1>Images → Markdown (essai)</h1>
+<p>Le calcul se fait sur votre appareil. Au premier essai, le modèle se télécharge : faites-le en Wi-Fi.</p>
+<p><label>Qualité <select id="qualite">
+<option value="leger">Légère (environ 650 Mo)</option>
+<option value="precis">Meilleure (environ 1,3 Go)</option></select></label></p>
+<p><input type="file" id="images" accept="image/*" multiple></p>
+<button id="go">Convertir</button>
+<button id="dl">Télécharger le .md</button>
+<p id="etat">Prêt.</p>
+<textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
+<script type="module">
+const $ = id => document.getElementById(id);
+const etat = t => $('etat').textContent = t;
+const ID = 'onnx-community/GLM-OCR-ONNX';
+const COTE_MAX = 1600;
+let tf, processor, model, chargee;
+$('sortie').value = localStorage.getItem('md') || '';
+
+async function charger() {
+  const q = $('qualite').value;
+  if (chargee === q) return;
+  if (!navigator.gpu) throw new Error("Ce navigateur ne donne pas accès à la puce graphique (WebGPU). Mettez iPadOS à jour.");
+  const adaptateur = await navigator.gpu.requestAdapter();
+  if (!adaptateur) throw new Error('Puce graphique indisponible.');
+  const f16 = adaptateur.features.has('shader-f16');
+  etat('Chargement du programme…');
+  tf ??= await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
+  if (model) await model.dispose();
+  const petit = f16 ? 'q4f16' : 'q4';
+  const total = {};
+  processor = await tf.AutoProcessor.from_pretrained(ID);
+  model = await tf.AutoModelForImageTextToText.from_pretrained(ID, {
+    device: 'webgpu',
+    use_external_data_format: true,
+    dtype: { embed_tokens: petit, decoder_model_merged: petit,
+             vision_encoder: q === 'precis' && f16 ? 'fp16' : petit },
+    progress_callback: p => {
+      if (p.status !== 'progress' || !p.file.includes('onnx')) return;
+      total[p.file] = [p.loaded, p.total];
+      const mo = Object.values(total).reduce((s, v) => s + v[0], 0) / 1e6;
+      etat(`Chargement du modèle : ${Math.round(mo)} Mo`);
+    }
+  });
+  chargee = q;
+}
+
+async function reduire(fichier) {
+  const bitmap = await createImageBitmap(fichier);
+  const k = Math.min(1, COTE_MAX / Math.max(bitmap.width, bitmap.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bitmap.width * k);
+  c.height = Math.round(bitmap.height * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bitmap, 0, 0, c.width, c.height);
+  bitmap.close();
+  return tf.RawImage.fromCanvas(c).rgb();
+}
+
+async function lire(fichier, progres) {
+  const image = await reduire(fichier);
+  const invite = processor.apply_chat_template(
+    [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: 'Text Recognition:' }] }],
+    { add_generation_prompt: true });
+  const entrees = await processor(invite, image);
+  let texte = '';
+  const streamer = new tf.TextStreamer(processor.tokenizer, {
+    skip_prompt: true, skip_special_tokens: true,
+    callback_function: t => { texte += t; progres(texte); }
+  });
+  const sortie = await model.generate({ ...entrees, max_new_tokens: 4096, streamer });
+  sortie?.dispose?.();
+  Object.values(entrees).forEach(t => t?.dispose?.());
+  return texte.trim()
+    .replace(/(?<!\\)\\[\[\]]/g, () => '$$')            // \[ \] devient $$
+    .replace(/(?<!\\)\\\( ?| ?(?<!\\)\\\)/g, () => '$'); // \( \) devient $
+}
+
+$('go').onclick = async () => {
+  const fichiers = [...$('images').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
+  if (!fichiers.length) return etat('Choisissez d’abord des images.');
+  $('go').disabled = true;
+  let veille;
+  try {
+    veille = await navigator.wakeLock?.request('screen').catch(() => null);
+    await charger();
+    const pages = [];
+    let echecs = 0;
+    for (const [i, f] of fichiers.entries()) {
+      const debut = Date.now();
+      etat(`Page ${i + 1}/${fichiers.length} : lecture…`);
+      try {
+        pages.push(await lire(f, t => $('sortie').value = [...pages, t].join('\n\n')));
+      } catch (e) {
+        echecs++;
+        pages.push(`**Page non convertie : ${f.name}** (${e.message || e})`);
+      }
+      $('sortie').value = pages.join('\n\n');
+      localStorage.setItem('md', $('sortie').value);
+      etat(`Page ${i + 1}/${fichiers.length} finie en ${Math.round((Date.now() - debut) / 1000)} s`);
+    }
+    etat($('etat').textContent + (echecs ? `. ${echecs} page(s) en échec.` : '. Terminé.'));
+  } catch (e) {
+    etat('Erreur : ' + (e.message || e));
+  }
+  veille?.release().catch(() => {});
+  $('go').disabled = false;
+};
+
+$('dl').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('sortie').value], { type: 'text/markdown' }));
+  a.download = 'cours.md';
+  a.click();
+};
+</script></body></html>
