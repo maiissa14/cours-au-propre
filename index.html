@@ -56,29 +56,56 @@ async function charger() {
   chargee = q;
 }
 
-// Coupe la page en bandes horizontales, de préférence dans un espace blanc entre deux lignes.
-function coupures(pixels, largeur, hauteur, hMax) {
-  const encre = y => {
-    let n = 0;
-    for (let x = 0; x < largeur; x++) if (pixels[(y * largeur + x) * 4] < 160) n++;
-    return n;
+// Encre par ligne de pixels, quel que soit le fond (clair ou sombre).
+// Les longs traits verticaux (cadres) sont ignorés : ils n'empêchent pas de couper entre deux lignes.
+function encreParLigne(pixels, largeur, hauteur) {
+  const histo = new Uint32Array(256);
+  for (let i = 0; i < pixels.length; i += 4) histo[pixels[i]]++;
+  const fond = histo.indexOf(Math.max(...histo));
+  const TRAIT = 150;
+  const encre = new Uint32Array(hauteur);
+  for (let x = 0; x < largeur; x++) {
+    let debut = -1;
+    for (let y = 0; y <= hauteur; y++) {
+      const noir = y < hauteur && Math.abs(pixels[(y * largeur + x) * 4] - fond) > 90;
+      if (noir && debut < 0) debut = y;
+      if (!noir && debut >= 0) {
+        if (y - debut < TRAIT) for (let j = debut; j < y; j++) encre[j]++;
+        debut = -1;
+      }
+    }
+  }
+  return encre;
+}
+
+// Coupe la page en bandes [haut, hauteur, coupe douteuse ?] dans les espaces vides entre deux lignes.
+function coupures(encre, hMax) {
+  const hauteur = encre.length;
+  // milieu du plus grand espace vide entre deux ordonnées
+  const vide = (a, b) => {
+    let debut = -1, long = 2, milieu = -1;
+    for (let y = a; y <= Math.min(b, hauteur - 1); y++) {
+      if (encre[y] > 2) { debut = -1; continue; }
+      if (debut < 0) debut = y;
+      if (y - debut + 1 > long) { long = y - debut + 1; milieu = debut + (long >> 1); }
+    }
+    return milieu;
   };
   const bandes = [];
   let haut = 0;
   while (hauteur - haut > hMax) {
-    let meilleur = haut + hMax, minimum = Infinity, debut = -1, long = 0, milieu = -1;
-    for (let y = haut + Math.floor(hMax / 2); y <= haut + hMax; y++) {
-      const n = encre(y);
-      if (n < minimum) { minimum = n; meilleur = y; }
-      if (n > 2) { debut = -1; continue; }
-      if (debut < 0) debut = y;
-      if (y - debut + 1 >= long) { long = y - debut + 1; milieu = debut + Math.floor(long / 2); }
+    let coupe = vide(haut + (hMax >> 1), haut + hMax);
+    if (coupe < 0) coupe = vide(haut + Math.floor(hMax / 6), haut + (hMax >> 1)); // bande plus courte
+    if (coupe < 0) coupe = vide(haut + hMax, haut + Math.floor(hMax * 1.5));      // ou un peu plus haute
+    const douteuse = coupe < 0;
+    if (douteuse) {
+      coupe = haut + hMax;
+      for (let y = haut + (hMax >> 1); y < haut + hMax; y++) if (encre[y] < encre[coupe]) coupe = y;
     }
-    const coupe = milieu >= 0 ? milieu : meilleur;
-    bandes.push([haut, coupe - haut]);
+    bandes.push([haut, coupe - haut, douteuse]);
     haut = coupe;
   }
-  bandes.push([haut, hauteur - haut]);
+  bandes.push([haut, hauteur - haut, false]);
   return bandes;
 }
 
@@ -94,23 +121,25 @@ async function decouper(fichier) {
   g.drawImage(bitmap, 0, 0, c.width, c.height);
   bitmap.close();
   const pixels = g.getImageData(0, 0, c.width, c.height).data;
-  return coupures(pixels, c.width, c.height, Math.floor(AIRE_MAX / c.width))
-    .filter(([y, h]) => pixels.subarray(y * c.width * 4, (y + h) * c.width * 4).some((v, i) => i % 4 === 0 && v < 160))
-    .map(([y, h]) => {
-    const bande = document.createElement('canvas');
-    bande.width = c.width;
-    bande.height = h;
-    bande.getContext('2d').drawImage(c, 0, y, c.width, h, 0, 0, c.width, h);
-    return bande;
-  });
+  const encre = encreParLigne(pixels, c.width, c.height);
+  return coupures(encre, Math.floor(AIRE_MAX / c.width))
+    .filter(([y, h]) => encre.subarray(y, y + h).some(n => n > 2)) // ignore les bandes vides
+    .map(([y, h, douteuse]) => {
+      const bande = document.createElement('canvas');
+      bande.width = c.width;
+      bande.height = h;
+      bande.getContext('2d').drawImage(c, 0, y, c.width, h, 0, 0, c.width, h);
+      return { bande, douteuse };
+    });
 }
 
 async function lire(fichier, progres) {
   const bandes = await decouper(fichier);
   const textes = [];
-  for (const [i, bande] of bandes.entries()) {
+  for (const [i, { bande, douteuse }] of bandes.entries()) {
     etat(`${progres.titre} : bande ${i + 1}/${bandes.length}…`);
     textes.push(await lireBande(bande, t => progres([...textes, t].join('\n\n'))));
+    if (douteuse) textes.push('**[Coupure à vérifier ici]**');
   }
   return textes.filter(Boolean).join('\n\n');
 }
