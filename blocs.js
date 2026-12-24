@@ -6,6 +6,25 @@ const IGNORES = ['footer', 'footer_image', 'header', 'header_image', 'number'];
 const FIGURES = ['image', 'chart', 'seal'];
 const SEUIL = 0.4;
 
+// Un titre tient sur une ligne et son trait est nettement plus épais que celui du texte courant.
+function reconnaitreTitres(blocs, pixels, L, fond) {
+  const textes = blocs.filter(b => ['text', 'paragraph_title', 'doc_title', 'algorithm', 'abstract', 'content'].includes(b.type));
+  for (const b of textes) {
+    let somme = 0, n = 0;
+    for (let y = b.y1; y < b.y2; y++) for (let x = b.x1, d = -1; x <= b.x2; x++) {
+      const encre = x < b.x2 && Math.abs(pixels[(y * L + x) * 4] - fond) > 115;
+      if (encre && d < 0) d = x;
+      if (!encre && d >= 0) { if (x - d < L / 70) { somme += x - d; n++; } d = -1; }
+    }
+    b.trait = n ? somme / n : 0;
+  }
+  if (textes.length < 3) return; // trop peu de texte pour comparer
+  const milieu = l => l.sort((a, b) => a - b)[l.length >> 1];
+  const trait = milieu(textes.map(b => b.trait)), ligne = Math.min(...textes.map(b => b.y2 - b.y1).filter(h => h > L / 80));
+  for (const b of textes) if (b.type === 'text' && b.trait > 1.5 * trait && b.y2 - b.y1 < 1.7 * ligne)
+    b.type = b.y2 - b.y1 > 1.2 * ligne ? 'paragraph_title' : 'sous_titre';
+}
+
 // lignes : [classe, score, x1, y1, x2, y2, ordre] ; pixels : RGBA de la page
 export function construireBlocs(lignes, pixels, L, H) {
   let blocs = lignes.filter(r => r[1] >= SEUIL && NOMS[r[0]] !== 'inline_formula').map(r => ({
@@ -81,5 +100,6 @@ export function construireBlocs(lignes, pixels, L, H) {
     const i = blocs.findIndex(b => !b.reste && (b.y1 + b.y2) / 2 > milieu);
     blocs.splice(i < 0 ? blocs.length : i, 0, r);
   }
+  reconnaitreTitres(blocs, pixels, L, fond);
   return blocs.map((b, i) => ({ ...b, numero: i + 1, ignore: IGNORES.includes(b.type), figure: FIGURES.includes(b.type) }));
 }

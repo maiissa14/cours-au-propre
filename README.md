@@ -5,8 +5,8 @@ Page web qui transcrit des images de cours de maths en Markdown (formules en LaT
 les images ne sont pas envoyées à un serveur.
 
 Fonctionnement : [PP-DocLayoutV3](https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx) repère les blocs
-(paragraphes, formules, titres, figures), puis GLM-OCR lit chaque bloc en entier. Les figures ne sont pas transcrites.
+(paragraphes, formules, titres, figures), puis GLM-OCR lit chaque bloc en entier. Les figures sont découpées en images et jointes dans un `.zip`.
 
-**Version d'essai** : le repérage des blocs est vérifié, la lecture sur iPad reste à confirmer.
+Un lot interrompu peut être repris à la page où il s'est arrêté. Les modèles (environ 1,4 Go) restent sur l'appareil.
 
 Adresse : https://maiissa14.github.io/images-vers-markdown/

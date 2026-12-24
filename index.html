@@ -10,7 +10,7 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 #etat{font-weight:600}
 #apercus canvas{width:100%;border:1px solid #999;margin:8px 0}
 </style></head><body>
-<h1>Images → Markdown (essai 5)</h1>
+<h1>Images → Markdown (essai 6)</h1>
 <p>Le calcul se fait sur votre appareil. Au premier essai, environ 1,4 Go se téléchargent et restent sur l’appareil : faites-le en Wi-Fi.</p>
 <p><input type="file" id="images" accept="image/*" multiple></p>
 <p><label>Qualité <select id="qualite">
@@ -18,11 +18,15 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <option value="max">Maximale (1,6 Go)</option></select></label></p>
 <button id="voir">1. Voir les blocs</button>
 <button id="go">2. Convertir</button>
-<button id="dl">Télécharger le .md</button>
+<button id="reprendre" hidden></button>
+<button id="zip">Télécharger texte + figures (.zip)</button>
+<button id="dl">Télécharger le .md seul</button>
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
 <script type="module">
+import * as travail from './travail.js?v=6';
+import { creerZip } from './zip.js?v=6';
 const $ = id => document.getElementById(id);
 const etat = t => $('etat').textContent = t;
 const LARGEUR_MAX = 1400;
@@ -47,7 +51,7 @@ if (localStorage.getItem('enCours')) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=5', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=6', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -62,9 +66,9 @@ class Aide {
   arreter() { this.w.terminate(); }
 }
 
-async function ouvrir(fichier) {
+async function ouvrir(fichier, largeurMax = LARGEUR_MAX) {
   const bitmap = await createImageBitmap(fichier);
-  const k = Math.min(1, LARGEUR_MAX / bitmap.width);
+  const k = Math.min(1, largeurMax / bitmap.width);
   const c = document.createElement('canvas');
   c.width = Math.round(bitmap.width * k);
   c.height = Math.round(bitmap.height * k);
@@ -85,16 +89,17 @@ async function ouvrir(fichier) {
 
 const pixels = c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer;
 
-async function reperer(fichiers) {
+// Repère les blocs de chaque page de la liste [{ nom, fichier() }].
+async function reperer(liste) {
   const aide = new Aide('reperage.js');
   try {
     etat('Préparation du repérage…');
     await aide.demander({ type: 'charger' }, d => etat(`Modèle de repérage : ${d.mo} / 131 Mo`));
     const resultats = [];
     $('apercus').replaceChildren();
-    for (const [i, f] of fichiers.entries()) {
-      etat(`Repérage des blocs : page ${i + 1}/${fichiers.length}…`);
-      const page = await ouvrir(f);
+    for (const [i, f] of liste.entries()) {
+      etat(`Repérage des blocs : page ${i + 1}/${liste.length}…`);
+      const page = await ouvrir(await f.fichier());
       const petite = document.createElement('canvas');
       petite.width = petite.height = 800;
       const g = petite.getContext('2d');
@@ -144,6 +149,7 @@ function mettreEnForme(bloc, t) {
   if (!t) return '';
   if (bloc.type === 'display_formula') return /^\$\$/.test(t) ? t : `$$\n${t.replace(/^\$|\$$/g, '')}\n$$`;
   if (bloc.type === 'doc_title') return '# ' + t.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ');
+  if (bloc.type === 'sous_titre') return '### ' + t.replace(/^#+\s*/, '').replace(/\*\*/g, '').replace(/\s*\n\s*/g, ' ');
   if (bloc.type === 'paragraph_title') return '## ' + t.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ');
   return t;
 }
@@ -203,56 +209,130 @@ async function lireBloc(page, bloc, blocs, suivi) {
   }
 }
 
+// Découpe une figure dans l'image d'origine, en pleine qualité.
+function decouperFigure(grande, page, b) {
+  const k = grande.width / page.width, M = 10;
+  const x = Math.max(0, b.x1 - M) * k, y = Math.max(0, b.y1 - M) * k;
+  const l = Math.min(page.width, b.x2 + M) * k - x, h = Math.min(page.height, b.y2 + M) * k - y;
+  const c = document.createElement('canvas');
+  c.width = Math.round(l);
+  c.height = Math.round(h);
+  c.getContext('2d').drawImage(grande, x, y, l, h, 0, 0, c.width, c.height);
+  return new Promise((ok, echec) => c.toBlob(async z => z ? ok(new Uint8Array(await z.arrayBuffer())) : echec(new Error('Figure illisible')), 'image/png'));
+}
+
+const texteDe = pages => pages.filter(p => p.texte).map(p => p.texte).join('\n\n');
+const duree = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`;
+
+async function convertir() {
+  const pages = await travail.pages(), aFaire = pages.filter(p => !p.fini);
+  const blocsDe = await reperer(aFaire.map(p => ({ fichier: () => travail.image(p.i) })));
+  await chargerLecteur();
+  echecsDeSuite = 0;
+  const debut = Date.now();
+  for (const [n, p] of aFaire.entries()) {
+    const morceaux = [], blocs = blocsDe[n];
+    const montrer = (extra = '') => {
+      const t = [...morceaux, extra].filter(Boolean).join('\n\n');
+      $('sortie').value = [...pages.filter(q => q.fini && q.i < p.i).map(q => q.texte), t].filter(Boolean).join('\n\n');
+    };
+    p.figures = [];
+    p.essais++;
+    await travail.noter(p);
+    if (p.essais > 3) { // cette page a déjà fait fermer Safari trois fois
+      morceaux.push(`**[Page non lue : ${p.nom}]**`);
+    } else {
+      const fichier = await travail.image(p.i), page = await ouvrir(fichier);
+      let grande;
+      for (const b of blocs) {
+        if (b.ignore) continue;
+        const reste = n ? ` — encore environ ${duree((Date.now() - debut) / 1000 / n * (aFaire.length - n))}` : '';
+        etat(`Page ${p.i + 1}/${pages.length}, bloc ${b.numero}/${blocs.length}${reste}`);
+        if (b.figure) {
+          grande ??= await ouvrir(fichier, 4000);
+          const nom = `figures/page-${String(p.i + 1).padStart(3, '0')}-figure-${p.figures.length + 1}.png`;
+          p.figures.push({ nom, octets: await decouperFigure(grande, page, b) });
+          morceaux.push(`![Figure](${nom})`);
+        } else morceaux.push(await lireBloc(page, b, blocs, montrer));
+        montrer();
+      }
+    }
+    p.texte = morceaux.filter(Boolean).join('\n\n');
+    p.fini = true;
+    await travail.noter(p);
+    localStorage.setItem('md', $('sortie').value);
+  }
+  const s = (Date.now() - debut) / 1000;
+  $('sortie').value = texteDe(pages);
+  localStorage.setItem('md', $('sortie').value);
+  const figures = pages.reduce((t, p) => t + p.figures.length, 0);
+  etat(`Terminé : ${aFaire.length} page(s) en ${duree(s)}, soit ${Math.round(s / aFaire.length)} s par page. ${figures} figure(s).`);
+}
+
 async function lancer(action) {
-  const fichiers = [...$('images').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
-  if (!fichiers.length) return etat('Choisissez d’abord des images.');
-  $('go').disabled = $('voir').disabled = true;
+  const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie'];
+  boutons.forEach(b => $(b).disabled = true);
   let veille;
   try {
     await navigator.storage?.persist?.().catch(() => {}); // demande à Safari de ne pas effacer les modèles
     veille = await navigator.wakeLock?.request('screen').catch(() => null);
-    await action(fichiers);
+    await action();
   } catch (e) {
     etat('Erreur : ' + (e.message || e));
   }
   veille?.release().catch(() => {});
-  $('go').disabled = $('voir').disabled = false;
+  boutons.forEach(b => $(b).disabled = false);
+  await proposerReprise();
 }
 
-$('voir').onclick = () => lancer(async fichiers => {
-  const r = await reperer(fichiers);
-  etat(`Blocs trouvés : ${r.map(b => b.length).join(', ')}. Vérifiez les cadres plus bas.`);
-});
+async function proposerReprise() {
+  const pages = await travail.pages(), faites = pages.filter(p => p.fini).length;
+  $('reprendre').hidden = !pages.length || faites === pages.length;
+  $('reprendre').textContent = `Reprendre le lot (${faites}/${pages.length} pages faites)`;
+  $('zip').hidden = !pages.some(p => p.figures.length);
+}
 
-$('go').onclick = () => lancer(async fichiers => {
-  const reperes = await reperer(fichiers);
-  const debut = Date.now(), pages = [];
-  echecsDeSuite = 0;
-  const montrer = morceaux => {
-    $('sortie').value = [...pages, morceaux.filter(Boolean).join('\n\n')].join('\n\n');
-    localStorage.setItem('md', $('sortie').value);
-  };
-  for (const [i, f] of fichiers.entries()) {
-    const page = await ouvrir(f), blocs = reperes[i], textes = [];
-    for (const b of blocs) {
-      if (b.ignore) continue;
-      if (b.figure) { textes.push(`*[Figure à ajouter : ${f.name}]*`); continue; }
-      const titre = `Page ${i + 1}/${fichiers.length}, bloc ${b.numero}/${blocs.length}`;
-      await chargerLecteur();
-      etat(`${titre}…`);
-      textes.push(await lireBloc(page, b, blocs, t => montrer([...textes, t])));
-      montrer(textes);
-    }
-    montrer(textes);
-    pages.push(textes.filter(Boolean).join('\n\n'));
-  }
-  etat(`Terminé : ${fichiers.length} page(s) lue(s) en ${Math.round((Date.now() - debut) / 1000)} s.`);
-});
+const choisis = () => [...$('images').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
 
-$('dl').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([$('sortie').value], { type: 'text/markdown' }));
-  a.download = 'cours.md';
-  a.click();
+$('voir').onclick = () => {
+  const f = choisis();
+  if (!f.length) return etat('Choisissez d’abord des images.');
+  lancer(async () => {
+    const r = await reperer(f.map(x => ({ fichier: () => x })));
+    etat(`Blocs trouvés : ${r.map(b => b.length).join(', ')}. Vérifiez les cadres plus bas.`);
+  });
 };
+
+$('go').onclick = async () => {
+  const f = choisis();
+  if (!f.length) return etat('Choisissez d’abord des images.');
+  const anciennes = await travail.pages();
+  if (anciennes.length && !confirm(`Commencer un nouveau lot de ${f.length} page(s) ? Le texte et les figures du lot précédent seront remplacés.`)) return;
+  lancer(async () => {
+    etat('Enregistrement des images…');
+    $('sortie').value = '';
+    localStorage.removeItem('md');
+    await travail.nouveau(f);
+    await convertir();
+  });
+};
+
+$('reprendre').onclick = () => lancer(convertir);
+$('sortie').oninput = () => localStorage.setItem('md', $('sortie').value); // garde vos corrections
+
+function enregistrer(blob, nom) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nom;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+$('zip').onclick = async () => {
+  const figures = (await travail.pages()).flatMap(p => p.figures);
+  enregistrer(creerZip([{ nom: 'cours.md', octets: new TextEncoder().encode($('sortie').value) }, ...figures]), 'cours.zip');
+};
+$('dl').onclick = () => enregistrer(new Blob([$('sortie').value], { type: 'text/markdown' }), 'cours.md');
+
+proposerReprise();
 </script></body></html>
