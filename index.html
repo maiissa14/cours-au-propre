@@ -27,7 +27,7 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
-<p><small>Version 10</small></p>
+<p><small>Version 11</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
@@ -40,26 +40,27 @@ const etat = t => $('etat').textContent = t;
 const LARGEUR = 1600; // largeur des pages, en pixels
 // La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
 // Un bloc trop grand est réduit, jamais coupé.
-const AIRES = [450000, 280000, 170000];
-let niveau = Math.min(Number(localStorage.getItem('niveau4')) || 0, AIRES.length - 1);
+// Au premier problème, on traite seulement moins de pages à la fois ; les images ne sont réduites qu'ensuite.
+const AIRES = [450000, 450000, 280000, 170000];
+let niveau = Math.min(Number(localStorage.getItem('niveau11')) || 0, AIRES.length - 1);
 let puce = '';
 $('sortie').value = localStorage.getItem('md') || '';
 
 function baisser() {
   if (niveau >= AIRES.length - 1) return false;
-  localStorage.setItem('niveau4', ++niveau);
+  localStorage.setItem('niveau11', ++niveau);
   return true;
 }
 // Si Safari a fermé la page pendant une lecture, on demandera moins de mémoire.
 if (localStorage.getItem('enCours')) {
   localStorage.removeItem('enCours');
   baisser();
-  etat('Safari a fermé la page pendant la lecture (mémoire). Réessayez : les blocs seront plus légers.');
+  etat('Safari a fermé la page pendant la lecture (mémoire). Touchez « Reprendre le lot » : il continuera avec moins de pages à la fois.');
 }
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=10', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=11', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -120,16 +121,16 @@ function mettreEnForme(bloc, t) {
 
 const consigne = b => b.type === 'display_formula' ? 'Formula Recognition:' : b.type === 'table' ? 'Table Recognition:' : 'Text Recognition:';
 
-let lecteur = null, qualiteChargee, sansStockage = false;
-async function chargerLecteur() {
+let lecteur = null, roleCharge, sansStockage = false;
+async function chargerLecteur(role) {
   const qualite = $('qualite').value;
-  if (lecteur && qualiteChargee === qualite) return;
+  if (lecteur && (roleCharge === role + qualite || lecteur.tout)) return;
   if (lecteur) await liberer();
   for (let essai = 1; ; essai++) {
     const l = new Aide('lecteur.js');
     try {
-      etat('Préparation de la lecture…');
-      const p = await l.demander({ type: 'charger', qualite, leger: moteurLeger }, d => {
+      etat(role === 'voir' ? 'Préparation : regarder les blocs…' : 'Préparation : écrire le texte…');
+      const p = await l.demander({ type: 'charger', qualite, leger: moteurLeger, role }, d => {
         const total = qualite === 'max' ? 1480 : 1260;
         if (d.type === 'telechargement') etat(`Modèle : ${d.mo} Mo sur environ ${total}…`);
         else if (d.type === 'enregistre') etat(d.reseau ? 'Modèle enregistré sur l’appareil. Préparation…' : 'Modèle déjà sur l’appareil. Préparation…');
@@ -138,7 +139,8 @@ async function chargerLecteur() {
       });
       puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
       lecteur = l;
-      qualiteChargee = qualite;
+      lecteur.tout = p.tout; // sans stockage, tout reste chargé d'un coup
+      roleCharge = role + qualite;
       return;
     } catch (e) {
       l.arreter();
@@ -154,9 +156,11 @@ async function chargerLecteur() {
 const pause = ms => new Promise(ok => setTimeout(ok, ms));
 let moteurLeger = true, dejaLu = false;
 async function liberer() {
-  lecteur.arreter();
+  const l = lecteur;
   lecteur = null;
-  await pause(3000);
+  await Promise.race([l.demander({ type: 'fermer' }).catch(() => {}), pause(4000)]);
+  l.arreter();
+  await pause(1000);
 }
 
 let echecsDeSuite = 0;
@@ -165,35 +169,47 @@ function dedans(b, g) {
   const l = Math.min(b.x2, g.x2) - Math.max(b.x1, g.x1), h = Math.min(b.y2, g.y2) - Math.max(b.y1, g.y1);
   return l > 0 && h > 0 && l * h > 0.7 * (b.x2 - b.x1) * (b.y2 - b.y1);
 }
-async function lireBloc(page, bloc, blocs, suivi) {
-  let demande = consigne(bloc), dejaBoucle = false;
+const decoupe = t => decouper(t.page, t.bloc, t.bloc.reste ? t.blocs.filter(b => !b.reste && dedans(b, t.bloc)) : [], AIRES[niveau]);
+
+// Une étape du modèle, reprise avec un lecteur neuf si la puce graphique abandonne.
+async function etape(role, message) {
   for (let essai = 1; ; essai++) {
-    await chargerLecteur();
-    const { data, width, height } = decouper(page, bloc, bloc.reste ? blocs.filter(b => !b.reste && dedans(b, bloc)) : [], AIRES[niveau]);
+    await chargerLecteur(role);
+    const m = message();
     try {
       localStorage.setItem('enCours', '1');
-      const t = await lecteur.demander({ type: 'lire', data: data.buffer, width, height, consigne: demande }, d => suivi(d.texte));
+      const r = await lecteur.demander(m.contenu, m.suivi);
       echecsDeSuite = 0;
       dejaLu = true;
-      if (t.boucle) { // rien de lisible, ou le même motif répété : on recommence avec un lecteur neuf et l'autre consigne
-        if (dejaBoucle) return '[ILLISIBLE]';
-        dejaBoucle = true;
-        demande = demande === 'Text Recognition:' ? 'Formula Recognition:' : 'Text Recognition:';
-        await liberer();
-        essai--;
-        continue;
-      }
-      return compacter(mettreEnForme(bloc, t.texte));
+      return r;
     } catch (e) {
       await liberer(); // la puce graphique peut être perdue
       if (!dejaLu) moteurLeger = !moteurLeger; // ce navigateur préfère peut-être l'autre version du moteur
       if (essai === 1) { baisser(); continue; }
-      if (++echecsDeSuite >= 2) throw new Error(`La lecture échoue sur cet appareil. Détail : ${e.message} (${puce}, bloc ${width}×${height})`);
-      return '[ILLISIBLE]';
+      if (++echecsDeSuite >= 2) throw new Error(`La lecture échoue sur cet appareil. Détail : ${e.message} (${puce}, bloc ${m.contenu.width}×${m.contenu.height})`);
+      return null;
     } finally {
       localStorage.removeItem('enCours');
     }
   }
+}
+
+async function regarder(t) {
+  const r = await etape('voir', () => { t.image = decoupe(t); return { contenu: { type: 'voir', ...t.image } }; });
+  Object.assign(t, r || { perdu: true });
+}
+
+async function ecrire(t, suivi) {
+  if (t.perdu) return '[ILLISIBLE]';
+  let demande = consigne(t.bloc);
+  for (let essai = 1; essai <= 2; essai++) {
+    const r = await etape('ecrire', () => ({ suivi: d => suivi(d.texte),
+      contenu: { type: 'lire', ...(t.image ||= decoupe(t)), consigne: demande, traits: t.traits, dims: t.dims } }));
+    if (!r) break;
+    if (!r.boucle) return compacter(mettreEnForme(t.bloc, r.texte));
+    demande = demande === 'Text Recognition:' ? 'Formula Recognition:' : 'Text Recognition:'; // rien de lisible : autre consigne
+  }
+  return '[ILLISIBLE]';
 }
 
 // Découpe une figure dans l'image d'origine, en pleine qualité.
@@ -223,46 +239,64 @@ async function convertir() {
   const sansBlocs = aFaire.filter(p => !p.blocs || p.largeur !== LARGEUR);
   if (sansBlocs.length) await reperer(sansBlocs.map(p => ({ fichier: () => travail.image(p, LARGEUR) })),
     (n, blocs) => { Object.assign(sansBlocs[n], { blocs, largeur: LARGEUR }); return travail.noter(sansBlocs[n]); });
-  await chargerLecteur();
   echecsDeSuite = 0;
   const debut = Date.now();
-  for (const [n, p] of aFaire.entries()) {
-    const cle = p.cle || 'L1', numero = p.page || p.i + 1, blocs = p.blocs;
-    // En tête : le document (au changement de document), puis le numéro de page.
-    const premiere = !pages.some(q => q.i < p.i && (q.cle || 'L1') === cle);
-    const entete = (premiere ? `<!-- ${cle} : ${p.nom.replace(/--+/g, '-')} -->\n` : '') + `<!-- p. ${numero} -->\n`;
-    const morceaux = [];
-    const montrer = (extra = '') => {
-      const t = entete + [...morceaux, extra].filter(Boolean).join('\n\n');
-      $('sortie').value = [...pages.filter(q => q.fini && q.i < p.i).map(q => q.texte), t].filter(Boolean).join('\n\n');
-    };
-    p.figures = [];
-    p.essais++;
-    await travail.noter(p);
-    if (p.essais > 3) { // cette page a déjà fait fermer Safari trois fois
-      morceaux.push('[ILLISIBLE]');
-    } else {
+  const cleDe = p => p.cle || 'L1', numeroDe = p => p.page || p.i + 1;
+  const reste = n => n ? ` — encore environ ${duree((Date.now() - debut) / 1000 / n * (aFaire.length - n))}` : '';
+  for (let n = 0; n < aFaire.length;) {
+    // Quelques pages à la fois : on regarde tous leurs blocs, puis on écrit tous leurs textes.
+    const groupe = aFaire.slice(n, n + (niveau ? 1 : 3)), taches = new Map();
+    for (const p of groupe) {
+      p.figures = [];
+      p.essais++;
+      await travail.noter(p);
+      const liste = [];
+      taches.set(p, liste);
+      if (p.essais > 3) { liste.push({ texte: '[ILLISIBLE]' }); continue; } // cette page a déjà fait fermer Safari trois fois
       const page = await ouvrir(await travail.image(p, LARGEUR), LARGEUR);
       await travail.oublierPdf(); // libère la mémoire pendant la lecture
       let grande;
-      for (const b of blocs) {
+      for (const b of p.blocs) {
         if (b.ignore && !($('entetes').checked && ENTETES.includes(b.type))) continue;
-        const reste = n ? ` — encore environ ${duree((Date.now() - debut) / 1000 / n * (aFaire.length - n))}` : '';
-        etat(`Page ${p.i + 1}/${pages.length}, bloc ${b.numero}/${blocs.length}${reste}`);
         if (b.figure) {
           if (!grande) { grande = await ouvrir(await travail.image(p, 2400), 4000); await travail.oublierPdf(); }
-          const nom = `figures/${cle}-p${numero}-${p.figures.length + 1}.png`;
+          const nom = `figures/${cleDe(p)}-p${numeroDe(p)}-${p.figures.length + 1}.png`;
           p.figures.push({ nom, octets: await decouperFigure(grande, page, b) });
-          morceaux.push(`![Figure](${nom})`);
-        } else morceaux.push(await lireBloc(page, b, blocs, montrer));
-        montrer();
+          liste.push({ texte: `![Figure](${nom})` });
+        } else liste.push({ bloc: b, blocs: p.blocs, page });
       }
     }
-    p.texte = entete + morceaux.filter(Boolean).join('\n\n');
-    p.fini = true;
-    await travail.noter(p);
-    localStorage.setItem('md', $('sortie').value);
+    await chargerLecteur('voir');
+    if (!lecteur.tout) for (const [p, liste] of taches) for (const t of liste) if (t.bloc) {
+      etat(`Page ${p.i + 1}/${pages.length} : regarde le bloc ${t.bloc.numero}/${p.blocs.length}${reste(n)}`);
+      await regarder(t);
+    }
+    for (const [p, liste] of taches) {
+      // En tête : le document (au changement de document), puis le numéro de page.
+      const premiere = !pages.some(q => q.i < p.i && cleDe(q) === cleDe(p));
+      const entete = (premiere ? `<!-- ${cleDe(p)} : ${p.nom.replace(/--+/g, '-')} -->\n` : '') + `<!-- p. ${numeroDe(p)} -->\n`;
+      const morceaux = [];
+      const montrer = (extra = '') => {
+        const t = entete + [...morceaux, extra].filter(Boolean).join('\n\n');
+        $('sortie').value = [...pages.filter(q => q.fini && q.i < p.i).map(q => q.texte), t].filter(Boolean).join('\n\n');
+      };
+      for (const t of liste) {
+        if (t.bloc) {
+          etat(`Page ${p.i + 1}/${pages.length} : écrit le bloc ${t.bloc.numero}/${p.blocs.length}${reste(n)}`);
+          t.texte = await ecrire(t, montrer);
+          t.traits = t.image = t.page = null; // libère la mémoire
+        }
+        morceaux.push(t.texte);
+        montrer();
+      }
+      p.texte = entete + morceaux.filter(Boolean).join('\n\n');
+      p.fini = true;
+      await travail.noter(p);
+      localStorage.setItem('md', $('sortie').value);
+      n++;
+    }
   }
+  if (lecteur) await liberer();
   await travail.oublierPdf();
   const s = (Date.now() - debut) / 1000;
   $('sortie').value = texteDe(pages);
