@@ -27,12 +27,12 @@ textarea{width:100%;height:50vh;box-sizing:border-box;font-family:monospace;font
 <p id="etat">Prêt.</p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
 <div id="apercus"></div>
-<p><small>Version 12</small></p>
+<p><small>Version 13</small></p>
 <script type="module">
 import * as travail from './travail.js?v=10';
 import { creerZip } from './zip.js?v=6';
 import { ouvrirPdf, lirePages, fermerPdf, pageEnImage } from './pdf.js?v=10';
-import { documents, pourCours } from './export.js?v=7';
+import { documents, pourCours } from './export.js?v=13';
 import { ouvrir, reduire, decouper, versCanvas, uniforme } from './image.js?v=10';
 import { compacter } from './nettoyage.js?v=10';
 const $ = id => document.getElementById(id);
@@ -60,7 +60,7 @@ if (localStorage.getItem('enCours')) {
 
 // Programme isolé : s'il plante, on le supprime et on en crée un neuf.
 class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=11', { type: 'module' }); }
+  constructor(fichier) { this.w = new Worker(fichier + '?v=13', { type: 'module' }); }
   demander(message, suivi = () => {}) {
     return new Promise((ok, echec) => {
       this.w.onmessage = ({ data }) => {
@@ -227,6 +227,21 @@ async function decouperFigure(grande, page, b) {
   }
 }
 
+const CALCUL = 'Calcul à recopier';
+async function enGrand(p) {
+  const g = await ouvrir(await travail.image(p, 2400), 4000);
+  await travail.oublierPdf();
+  return g;
+}
+async function photo(p, page, bloc, legende, grande) {
+  const nom = `figures/${p.cle || 'L1'}-p${p.page || p.i + 1}-${p.figures.length + 1}.png`;
+  p.figures.push({ nom, octets: await decouperFigure(grande, page, bloc) });
+  return `![${legende}](${nom})`;
+}
+// Illisible, flèche écrite des deux côtés, ou ligne perdue dans un calcul de deux lignes.
+const douteux = t => t.texte === '[ILLISIBLE]' || /\\xrightarrow\s*\[\s*[^\]\s][^\]]*\]\s*\{\s*[^}\s]/.test(t.texte) ||
+  (t.bloc.lignes === 2 && !/\\\\/.test(t.texte));
+
 const texteDe = pages => pages.filter(p => p.texte).map(p => p.texte).join('\n\n');
 const duree = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`;
 
@@ -259,10 +274,8 @@ async function convertir() {
       for (const b of p.blocs) {
         if (b.ignore && !($('entetes').checked && ENTETES.includes(b.type))) continue;
         if (b.figure) {
-          if (!grande) { grande = await ouvrir(await travail.image(p, 2400), 4000); await travail.oublierPdf(); }
-          const nom = `figures/${cleDe(p)}-p${numeroDe(p)}-${p.figures.length + 1}.png`;
-          p.figures.push({ nom, octets: await decouperFigure(grande, page, b) });
-          liste.push({ texte: `![Figure](${nom})` });
+          grande ??= await enGrand(p);
+          liste.push({ texte: await photo(p, page, b, b.calcul ? CALCUL : 'Figure', grande) });
         } else liste.push({ bloc: b, blocs: p.blocs, page });
       }
     }
@@ -284,6 +297,7 @@ async function convertir() {
         if (t.bloc) {
           etat(`Page ${p.i + 1}/${pages.length} : écrit le bloc ${t.bloc.numero}/${p.blocs.length}${reste(n)}`);
           t.texte = await ecrire(t, montrer);
+          if (douteux(t)) t.texte = await photo(p, t.page, t.bloc, CALCUL, await enGrand(p)); // mieux vaut une photo qu'un texte faux
           t.traits = t.image = t.page = null; // libère la mémoire
         }
         morceaux.push(t.texte);
@@ -302,7 +316,8 @@ async function convertir() {
   $('sortie').value = texteDe(pages);
   localStorage.setItem('md', $('sortie').value);
   const figures = pages.reduce((t, p) => t + p.figures.length, 0);
-  etat(`Terminé : ${aFaire.length} page(s) en ${duree(s)}, soit ${Math.round(s / aFaire.length)} s par page. ${figures} figure(s), ${($('sortie').value.match(/\[ILLISIBLE\]/g) || []).length} passage(s) illisible(s).`);
+  const calculs = ($('sortie').value.match(/!\[Calcul à recopier\]/g) || []).length;
+  etat(`Terminé : ${aFaire.length} page(s) en ${duree(s)}, soit ${Math.round(s / aFaire.length)} s par page. ${figures - calculs} figure(s), ${calculs} calcul(s) trop compliqué(s), gardé(s) en photo.${figures ? ' Prenez le .zip pour avoir les images.' : ''}`);
 }
 
 async function lancer(action) {

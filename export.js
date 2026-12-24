@@ -11,8 +11,8 @@ export function documents(texte) {
 // Format de CoursMaths : [FIGURE p.N : légende] à la place des images.
 export function pourCours(texte) {
   let page = 1;
-  return texte.replace(/<!-- p\. (\d+) -->|!\[[^\]]*\]\((figures\/[^)]+)\)/g, (tout, n, figure) => {
+  return texte.replace(/<!-- p\. (\d+) -->|!\[([^\]]*)\]\((figures\/[^)]+)\)/g, (tout, n, legende, figure) => {
     if (n) { page = +n; return tout; }
-    return `[FIGURE p.${page} : à décrire, voir ${figure}]`;
+    return `[FIGURE p.${page} : ${legende === 'Figure' ? 'à décrire' : legende.toLowerCase()}, voir ${figure}]`;
   });
 }

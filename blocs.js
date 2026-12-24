@@ -25,6 +25,51 @@ function reconnaitreTitres(blocs, pixels, L, fond) {
     b.type = b.y2 - b.y1 > 1.2 * ligne ? 'paragraph_title' : 'sous_titre';
 }
 
+// Division posée : une longue barre verticale d'où part un trait horizontal. Le modèle ne sait pas l'écrire.
+function divisionPosee(b, pixels, L, fond) {
+  const encre = (x, y) => Math.abs(pixels[(y * L + x) * 4] - fond) > 50, h = b.y2 - b.y1;
+  for (let x = b.x1 + 8; x < b.x2 - 8; x++) for (let y = b.y1, d = -1; y <= b.y2; y++) {
+    const noir = y < b.y2 && encre(x, y);
+    if (noir && d < 0) d = y;
+    if (noir || d < 0) continue;
+    if (y - d > Math.max(L / 23, 0.55 * h)) for (let v = d + 8; v < y - 8; v++) {
+      let n = 0;
+      while (x + 3 + n < b.x2 && encre(x + 3 + n, v)) n++;
+      if (n > L / 18) return true;
+    }
+    d = -1;
+  }
+  return false;
+}
+
+// Des lignes de calcul si serrées qu'elles se touchent seraient rognées une par une :
+// deux lignes sont lues ensemble ; à partir de trois, on garde la photo.
+function regrouperCalculs(blocs, pixels, L, fond) {
+  const calcul = b => b.type === 'display_formula' || b.reste;
+  const touche = (a, b) => {
+    const l = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1), ecart = Math.max(a.y1, b.y1) - Math.min(a.y2, b.y2);
+    // la fin d'une ligne détectée à part, juste à côté
+    if (l <= 0 && l > -L / 40 && calcul(a) && calcul(b) && -ecart > 0.4 * Math.min(a.y2 - a.y1, b.y2 - b.y1)) return true;
+    if (l <= 0 || ecart >= 6) return false;
+    if (calcul(a) && calcul(b)) return a.type === 'display_formula' || b.type === 'display_formula';
+    // une ligne de calcul prise pour du texte : même début, même fin, même hauteur
+    const ha = a.y2 - a.y1, hb = b.y2 - b.y1;
+    return (calcul(a) ? b : a).type === 'text' && (a.type === 'display_formula' || b.type === 'display_formula') &&
+      Math.abs(a.x1 - b.x1) < L / 130 && Math.abs(a.x2 - b.x2) < L / 20 && Math.abs(ha - hb) < 0.3 * Math.max(ha, hb);
+  };
+  for (let i = 0; i < blocs.length; i++) {
+    const g = blocs[i], membres = [g];
+    for (let j = i + 1; j < blocs.length; j++) if (membres.some(m => touche(m, blocs[j]))) { membres.push(blocs[j]); blocs.splice(j, 1); j = i; }
+    if (membres.length > 1) {
+      const lignes = membres.map(m => (m.y1 + m.y2) / 2).sort((a, b) => a - b).filter((y, k, t) => !k || y - t[k - 1] > L / 80).length;
+      blocs[i] = { type: 'display_formula', lignes, calcul: lignes > 2,
+        x1: Math.min(...membres.map(m => m.x1)), y1: Math.min(...membres.map(m => m.y1)),
+        x2: Math.max(...membres.map(m => m.x2)), y2: Math.max(...membres.map(m => m.y2)) };
+    }
+  }
+  for (const b of blocs) if (b.type === 'display_formula' && divisionPosee(b, pixels, L, fond)) b.calcul = true;
+}
+
 // lignes : [classe, score, x1, y1, x2, y2, ordre] ; pixels : RGBA de la page
 export function construireBlocs(lignes, pixels, L, H) {
   let blocs = lignes.filter(r => r[1] >= SEUIL && NOMS[r[0]] !== 'inline_formula').map(r => ({
@@ -103,8 +148,9 @@ export function construireBlocs(lignes, pixels, L, H) {
   }
   // Titre courant écrit verticalement dans la marge.
   for (const b of blocs) if (['aside_text', 'vertical_text'].includes(b.type) && b.y2 - b.y1 > 2 * (b.x2 - b.x1)) b.type = 'header';
+  regrouperCalculs(blocs, pixels, L, fond);
   reconnaitreTitres(blocs, pixels, L, fond);
   return blocs.map((b, i) => ({ ...b, numero: i + 1, ignore: IGNORES.includes(b.type) ||
     (FIGURES.includes(b.type) && b.x2 - b.x1 < L / 28 && b.y2 - b.y1 < L / 28), // petit symbole décoratif
-    figure: FIGURES.includes(b.type) }));
+    figure: FIGURES.includes(b.type) || !!b.calcul }));
 }
