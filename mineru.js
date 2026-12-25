@@ -3,15 +3,16 @@ import { nettoyer, compacter } from './nettoyage.js?v=25';
 
 // ——— Demandes au relais
 export class MinerU {
-  constructor(relais, cle) {
+  constructor(relais, cle, mot) {
     this.relais = relais.trim().replace(/\/+$/, '');
     if (!/^https?:\/\//.test(this.relais)) this.relais = 'https://' + this.relais;
-    this.tete = { authorization: 'Bearer ' + cle.trim().replace(/^Bearer\s+/i, '') };
+    this.mot = mot.trim() && { 'x-mot-de-passe': encodeURIComponent(mot.trim()) };
+    this.tete = { ...this.mot, ...(cle.trim() && { authorization: 'Bearer ' + cle.trim().replace(/^Bearer\s+/i, '') }) };
   }
   async demander(chemin, options = {}) {
     let r;
     for (let essai = 1; ; essai++) {
-      try { r = await fetch(this.relais + chemin, options); } catch {
+      try { r = await fetch(this.relais + chemin, { ...options, headers: { ...options.headers, ...this.mot } }); } catch {
         if (essai < 4) { await new Promise(ok => setTimeout(ok, 2000 * essai)); continue; }
         throw new Error('Le relais ne répond pas. Vérifiez son adresse et votre connexion.');
       }
@@ -23,6 +24,7 @@ export class MinerU {
     const r = await this.demander(chemin, options), t = await r.text();
     let j = {};
     try { j = JSON.parse(t); } catch {}
+    if (j.relais === 'mot de passe') throw new Error('Mot de passe refusé : vérifiez-le dans les réglages.');
     const code = String(j.code ?? j.msgCode ?? '');
     if (r.status === 401 || /A02(02|11)/.test(code + t)) throw new Error(/A0211|expired/i.test(t) ? 'Votre clé MinerU a expiré : créez-en une nouvelle.' : 'Clé MinerU refusée : vérifiez que vous l’avez copiée en entier.');
     if (code === '-60018') throw new Error('Limite du jour atteinte chez MinerU. Réessayez demain.');

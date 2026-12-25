@@ -32,10 +32,12 @@ label.large input{width:100%}
 <li><button id="copier" type="button">Copier le programme du relais</button><br>Dans Cloudflare, ouvrez <b>Edit code</b>, effacez tout, collez, puis touchez <b>Deploy</b>.</li>
 <li>Collez ici l’adresse du Worker, qui finit par <code>.workers.dev</code>.
 <label class="large">Adresse du relais <input id="relais" type="url" autocapitalize="off" autocorrect="off" placeholder="https://….workers.dev"></label></li>
-<li>Créez une clé dans <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener">votre compte MinerU</a> et collez-la ici. Elle reste sur cet appareil et ne passe que par votre relais.
-<label class="large">Clé MinerU <input id="cle" type="password" autocomplete="off"></label></li>
+<li>Créez une clé dans <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener">votre compte MinerU</a>, puis cachez-la dans Cloudflare : dans votre Worker, <b>Settings</b>, <b>Variables and Secrets</b>, <b>Add</b>, type <b>Secret</b>, nom <code>CLE_MINERU</code>, collez la clé, puis <b>Deploy</b>.</li>
 </ol>
+<label class="large">Mot de passe (seulement si vous avez ajouté le secret <code>MOT_DE_PASSE</code>) <input id="mot" type="password" autocomplete="off"></label>
+<label class="large">Clé MinerU (seulement si elle n’est pas cachée dans Cloudflare) <input id="cle" type="password" autocomplete="off"></label>
 <button id="verifier" type="button">Enregistrer et vérifier</button>
+<button id="lien" type="button" hidden>Copier le lien sans réglages</button>
 <p id="verdict" role="status"></p>
 </details>
 
@@ -50,9 +52,9 @@ label.large input{width:100%}
 <button id="zip" hidden>Télécharger avec les figures (.zip)</button>
 <button id="brut" hidden>Résultat brut de MinerU</button></p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
-<p><small>MinerU, version 3</small></p>
+<p><small>MinerU, version 4</small></p>
 <script type="module">
-import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=3';
+import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=4';
 import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
 import { creerZip } from './zip.js?v=25';
 import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
@@ -64,38 +66,60 @@ const garder = (c, v) => { try { v == null ? localStorage.removeItem('mineru-' +
 const avancer = p => { $('barre').hidden = p == null; $('barre').firstElementChild.style.width = Math.round(100 * (p || 0)) + '%'; $('barre').setAttribute('aria-valuenow', Math.round(100 * (p || 0))); };
 let figures = [], bruts = [];
 
+// Un lien « #relais=… » règle le site tout seul. La clé et le mot de passe déjà gardés ne partent jamais vers un autre relais.
+const recu = /^#relais=([a-z0-9-]+(?:\.[a-z0-9-]+)*\.workers\.dev)$/i.exec(location.hash)?.[1];
+if (recu) {
+  const adresse = 'https://' + recu.toLowerCase();
+  if (lire('relais', '') !== adresse) { garder('cle', null); garder('mot', null); garder('lot', null); garder('cachee', true); garder('relais', adresse); }
+  history.replaceState(null, '', location.pathname);
+}
 $('relais').value = lire('relais', '');
+$('mot').value = lire('mot', '');
 $('cle').value = lire('cle', '');
 $('entetes').checked = lire('entetes', false);
 $('entetes').onchange = () => garder('entetes', $('entetes').checked);
-$('reglages').open = !lire('relais', '') || !lire('cle', '');
-for (const c of ['relais', 'cle']) $(c).onchange = () => garder(c, $(c).value.trim());
+$('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', false));
+$('lien').hidden = !lire('cachee', false);
+for (const c of ['relais', 'cle', 'mot']) $(c).onchange = () => garder(c, $(c).value.trim());
 
 // Safari n'accepte la copie que si elle part du geste lui-même : la promesse est donnée tout de suite.
 $('copier').onclick = async () => {
-  const code = fetch('relais.js?v=1').then(r => r.text());
+  const code = fetch('relais.js?v=4').then(r => r.text());
   try {
     if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': code.then(t => new Blob([t], { type: 'text/plain' })) })]);
     else await navigator.clipboard.writeText(await code);
     $('copier').textContent = 'Copié !';
   } catch { $('sortie').value = await code; $('copier').textContent = 'Programme affiché tout en bas : copiez-le'; }
 };
-const service = () => {
-  if (!$('relais').value.trim() || !$('cle').value.trim()) { $('reglages').open = true; throw new Error('Remplissez d’abord les réglages.'); }
-  for (const c of ['relais', 'cle']) garder(c, $(c).value.trim());
-  return new MinerU($('relais').value, $('cle').value);
+const service = (verifie = false) => {
+  const adresse = $('relais').value.trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'https://');
+  $('relais').value = adresse;
+  if (!adresse || !(verifie || $('cle').value.trim() || lire('cachee', false))) { $('reglages').open = true; throw new Error('Remplissez d’abord les réglages.'); }
+  for (const c of ['relais', 'cle', 'mot']) garder(c, $(c).value.trim());
+  return new MinerU(adresse, $('cle').value, $('mot').value);
 };
 $('verifier').onclick = async () => {
   const dire = t => { $('verdict').textContent = t; };
   try {
     dire('Vérification…');
-    const s = service(), r = await s.demander('/'), t = await r.text();
+    const s = service(true), r = await s.demander('/'), t = await r.text();
     if (!/"relais"\s*:\s*"pret"/.test(t)) throw new Error('Cette adresse répond, mais ce n’est pas le relais. Avez-vous bien collé le programme, puis touché « Deploy » ?');
-    try { await s.json('/suivi/00000000-0000-0000-0000-000000000000', { headers: s.tete }); } catch (e) { if (/Clé|clé/.test(e.message) || /^Relais|^Le relais/.test(e.message)) throw e; }
-    dire('✅ Tout est prêt.');
+    const info = JSON.parse(t);
+    garder('cachee', !!info.cle);
+    $('lien').hidden = !info.cle;
+    if (!info.cle && !$('cle').value.trim()) throw new Error('cle' in info ? 'Le relais ne trouve pas la clé. Dans Cloudflare, le secret doit s’appeler exactement CLE_MINERU, et il faut toucher « Deploy » après l’avoir ajouté.' : 'C’est l’ancien programme du relais : recopiez le nouveau, puis touchez « Deploy ».');
+    if (info.motdepasse && !$('mot').value.trim()) throw new Error('Ce relais demande un mot de passe.');
+    try { await s.json('/suivi/00000000-0000-0000-0000-000000000000', { headers: s.tete }); } catch (e) { if (/Clé|clé|Mot de passe/.test(e.message) || /^Relais|^Le relais/.test(e.message)) throw e; }
+    if (info.cle) { $('cle').value = ''; garder('cle', null); } // elle n'a plus rien à faire sur l'appareil
+    dire(info.cle ? '✅ Tout est prêt. La clé est cachée dans Cloudflare, elle a été effacée de cet appareil.' : '✅ Tout est prêt.');
     $('reglages').open = false;
-    etat('✅ Réglages vérifiés. Choisissez un PDF.');
+    etat((info.cle ? '✅ La clé est cachée dans Cloudflare.' : '✅ Réglages vérifiés.') + ' Choisissez un PDF.');
   } catch (e) { dire('❌ ' + e.message); }
+};
+
+$('lien').onclick = async () => {
+  const l = location.origin + location.pathname + '#relais=' + $('relais').value.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  try { await navigator.clipboard.writeText(l); $('lien').textContent = 'Lien copié !'; } catch { $('verdict').textContent = l; }
 };
 
 function montrer(texte) {

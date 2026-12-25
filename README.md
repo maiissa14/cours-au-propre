@@ -38,4 +38,4 @@ blocs en même temps avec le modèle non compressé. Les fichiers sont alors env
 
 `mineru.html` fait lire les PDF par l'API de [MinerU](https://mineru.net) (OCR toujours activé) et ajoute les numéros de page.
 L'API refuse les demandes venant d'une page web : `relais.js`, à coller dans un Worker Cloudflare gratuit, les transmet.
-Chacun utilise son propre relais et sa propre clé, gardée sur son appareil ; ne jamais écrire de clé dans ce dépôt.
+La clé se range dans le Worker (secret `CLE_MINERU`, et `MOT_DE_PASSE` facultatif) ; ne jamais écrire de clé dans ce dépôt.
