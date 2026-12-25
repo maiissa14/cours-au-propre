@@ -9,6 +9,21 @@ Fonctionnement : [PP-DocLayoutV3](https://huggingface.co/PaddlePaddle/PP-DocLayo
 
 Chaque PDF donne un fichier `L1.md`, `L2.md`… avec une balise `<!-- p. N -->` avant chaque page.
 
-Un lot interrompu peut être repris à la page où il s'est arrêté. Les modèles (environ 1,4 Go) restent sur l'appareil.
+Un lot interrompu reprend au bloc où il s'est arrêté. Les modèles (environ 1,4 Go) restent sur l'appareil.
+
+## Comment un lot se déroule
+
+Safari limite fortement la mémoire d'un onglet et ne la rend vraiment qu'à l'actualisation. `conversion.js` suit donc une
+seule règle : chaque passage de la page fait **une** chose, enregistre chaque bloc fini (IndexedDB), puis actualise la page.
+
+1. repérer les blocs de toutes les pages (`reperage.js`, `blocs.js`) ;
+2. pour 4 pages : regarder chaque bloc (encodeur visuel de GLM-OCR) ;
+3. pour ces 4 pages : écrire chaque bloc (décodeur), puis recommencer en 2.
+
+Les deux moitiés du modèle ne sont jamais chargées dans le même passage. Un bloc qui échoue 4 fois est gardé en photo.
+La « Boîte noire », en bas de la page, garde les dernières actions et le bilan du lot.
+
+Essayé puis abandonné sur iPad M1 : écrire quatre blocs à la fois (plus lent), échanger les deux moitiés sans actualiser
+(plantages), le modèle entièrement compressé (colonnes de matrices perdues).
 
 Adresse : https://maiissa14.github.io/images-vers-markdown/

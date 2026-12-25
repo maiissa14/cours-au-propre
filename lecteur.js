@@ -1,71 +1,24 @@
-// Travailleur isolé qui fait marcher GLM-OCR, une moitié à la fois pour tenir dans la mémoire de Safari :
+// Travailleur isolé qui fait marcher UNE moitié de GLM-OCR, pour tenir dans la mémoire de Safari :
 // « voir » transforme l'image d'un bloc en nombres, « ecrire » transforme ces nombres en texte.
-// S'il plante (puce graphique perdue), la page le supprime et en crée un neuf.
-import { nettoyer, enBoucle, vide } from './nettoyage.js?v=21';
-import { assurer, disponible, cache, aLaDemande } from './stockage.js?v=8';
-import { creerTable } from './table.js?v=20';
+// La page est actualisée avant de charger l'autre moitié.
+import { nettoyer, enBoucle, vide } from './nettoyage.js?v=25';
+import { assurer, disponible, cache, aLaDemande } from './stockage.js?v=25';
+import { creerTable } from './table.js?v=25';
 const ID = 'onnx-community/GLM-OCR-ONNX';
 const FICHIERS = `https://huggingface.co/${ID}/resolve/main/`;
 // Modèle ONNX minuscule qui prend la place de la moitié non utilisée.
-const FACTICE = Uint8Array.from(atob('CAgSADo1Cg4KAXgKAXgSAXkiA011bBIBdloPCgF4EgoKCAgBEgQKAggBYg8KAXkSCgoICAESBAoCCAFCBAoAEBE='), c => c.charCodeAt(0));
+const FACTICE = Uint8Array.from(atob('CAg6NwoQCgF4EgF5IghJZGVudGl0eRIBdloPCgF4EgoKCAgBEgQKAggBYg8KAXkSCgoICAESBAoCCAFCBAoAEBE='), c => c.charCodeAt(0));
 const PARTIES = { voir: ['vision_encoder'], ecrire: ['decoder_model_merged'] }; // la table des mots est lue par table.js
-const ETAPES = 8;
+const ETAPES = 8, LONGUEUR = 2048;
 let tf, processor, model, ort, etapes, fichierTable;
-// Le moteur détruit sa connexion à la puce graphique quand sa dernière session se ferme. Safari fait alors le ménage
-// environ 7 secondes plus tard, et coupe aussi la connexion suivante. Une minuscule session reste donc toujours ouverte.
-const gardiens = {};
-// En fermant une session, le moteur abandonne ses poids sans les détruire : Safari ne rendrait la mémoire que bien
-// plus tard. On note donc les tampons créés pendant un chargement, pour les détruire au changement de moitié.
-let enChargement = false;
-const poidsPuce = new Set();
-if (self.GPUDevice) {
-  const creer = GPUDevice.prototype.createBuffer;
-  GPUDevice.prototype.createBuffer = function (d) {
-    const t = creer.call(this, d);
-    if (enChargement && d.size >= 4096 && d.usage & GPUBufferUsage.STORAGE) poidsPuce.add(t);
-    return t;
-  };
-}
-const enChargeant = async f => {
-  enChargement = true;
-  try { return await f(); } finally { enChargement = false; }
-};
-const rendre = async env => {
-  const puce = await env.webgpu.device;
-  await puce?.queue.onSubmittedWorkDone();
-  for (const t of poidsPuce) t.destroy();
-  poidsPuce.clear();
-  await puce?.queue.onSubmittedWorkDone();
-};
 
-// Vide la moitié en place, sans fermer la connexion à la puce graphique.
-async function decharger() {
-  if (etapes) {
-    for (const e of etapes) await e.release();
-    etapes = null;
-    await rendre(ort.env);
-  }
-  if (model) {
-    const { sessions } = model;
-    model = null;
-    fichierTable?.fermer();
-    fichierTable = null;
-    for (const [nom, session] of Object.entries(sessions)) {
-      // Les parties factices de la première fois deviennent les gardiennes de la connexion.
-      if (!gardiens.tf && session.inputNames.join() === 'x') { gardiens.tf = session; continue; }
-      await session.release();
-    }
-    await rendre(tf.env.backends.onnx);
-  }
-}
-
-async function charger(qualite, leger, role) {
-  await decharger();
-  if (!navigator.gpu) throw new Error("Ce navigateur ne donne pas accès à la puce graphique (WebGPU). Mettez iPadOS à jour.");
+async function charger({ qualite, leger, role }) {
+  if (!navigator.gpu) throw new Error('Ce navigateur ne donne pas accès à la puce graphique. Mettez iPadOS à jour.');
+  if (!await disponible()) throw new Error('Navigation privée : le modèle ne peut pas être gardé. Ouvrez le site dans un onglet normal.');
   const adaptateur = await navigator.gpu.requestAdapter();
-  if (!adaptateur) throw new Error('Puce graphique indisponible.');
+  if (!adaptateur) throw new Error('la puce graphique ne répond pas.');
   const f16 = adaptateur.features.has('shader-f16');
-  tf ??= await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
+  tf = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
   // Safari limite un onglet à environ 2 Go : la version JSPI du moteur en demande bien moins.
   const onnx = tf.env.backends.onnx;
   if (leger && 'Suspending' in WebAssembly) {
@@ -77,74 +30,59 @@ async function charger(qualite, leger, role) {
   const dtype = { embed_tokens: petit,
                   vision_encoder: qualite === 'max' ? petit : f16 ? 'fp16' : 'fp32',
                   decoder_model_merged: qualite === 'max' && f16 ? 'fp16' : petit };
-  const garde = await disponible(), poids = [];
-  if (garde) {
-    tf.env.useBrowserCache = false;
-    tf.env.useCustomCache = true;
-    tf.env.customCache = {
-      match: url => Object.keys(dtype).some(p => url.includes('/onnx/' + p) && !PARTIES[role].includes(p))
-        ? new Response(FACTICE, { headers: { 'content-length': FACTICE.length } }) : cache.match(url),
-      put: cache.put
-    };
-    const recus = {};
-    let reseau = false;
-    for (const [partie, d] of Object.entries(dtype)) for (const ext of ['.onnx', '.onnx_data']) {
-      const f = `onnx/${partie}${d === 'fp32' ? '' : '_' + d}${ext}`;
-      if (await assurer(FICHIERS + f, o => {
-        const avant = Math.round(Object.values(recus).reduce((s, v) => s + v, 0) / 1e6);
-        recus[f] = o;
-        const mo = Math.round(Object.values(recus).reduce((s, v) => s + v, 0) / 1e6);
-        if (mo !== avant) postMessage({ type: 'telechargement', mo });
-      })) reseau = true;
-    }
-    await caches.delete('transformers-cache').catch(() => {}); // ancienne copie devenue inutile
-    postMessage({ type: 'enregistre', reseau });
-    for (const [partie, d] of Object.entries(dtype)) {
-      if (!PARTIES[role].includes(partie)) continue;
-      const f = `${partie}${d === 'fp32' ? '' : '_' + d}.onnx_data`;
-      poids.push({ path: f, ...await aLaDemande(FICHIERS + 'onnx/' + f) });
-    }
-  } else postMessage({ type: 'sansStockage' });
-  const recu = {};
-  processor ??= await tf.AutoProcessor.from_pretrained(ID);
-  if (garde && f16 && role === 'voir') {
-    await chargerEtapes(dtype.vision_encoder, poids, onnx);
-    poids.forEach(p => p.fermer());
-    return { f16, tampon: adaptateur.limits.maxBufferSize, liaison: adaptateur.limits.maxStorageBufferBindingSize };
+  const fichier = (partie, ext) => `${partie}${dtype[partie] === 'fp32' ? '' : '_' + dtype[partie]}${ext}`;
+  tf.env.useBrowserCache = false;
+  tf.env.useCustomCache = true;
+  tf.env.customCache = {
+    match: url => Object.keys(dtype).some(p => url.includes('/onnx/' + p) && !PARTIES[role].includes(p))
+      ? new Response(FACTICE, { headers: { 'content-length': FACTICE.length } }) : cache.match(url),
+    put: cache.put
+  };
+
+  // Tout est téléchargé la première fois, puis relu sur l'appareil.
+  const recus = {}, total = () => Math.round(Object.values(recus).reduce((s, v) => s + v, 0) / 1e6);
+  let reseau = false;
+  for (const partie of Object.keys(dtype)) for (const ext of ['.onnx', '.onnx_data']) {
+    const f = 'onnx/' + fichier(partie, ext);
+    if (await assurer(FICHIERS + f, o => {
+      const avant = total();
+      recus[f] = o;
+      if (total() !== avant) postMessage({ type: 'telechargement', mo: total() });
+    })) reseau = true;
   }
-  model = await enChargeant(() => tf.AutoModelForImageTextToText.from_pretrained(ID, {
-    device: 'webgpu',
-    use_external_data_format: !garde,
+  postMessage({ type: 'enregistre', reseau });
+  const poids = [];
+  for (const partie of PARTIES[role]) {
+    const path = fichier(partie, '.onnx_data');
+    poids.push({ path, ...await aLaDemande(FICHIERS + 'onnx/' + path) });
+  }
+  const externalData = poids.map(({ path, data }) => ({ path, data }));
+
+  processor = await tf.AutoProcessor.from_pretrained(ID);
+  if (role === 'voir' && f16) await chargerEtapes(dtype.vision_encoder, externalData, onnx);
+  else model = await tf.AutoModelForImageTextToText.from_pretrained(ID, {
+    device: 'webgpu', dtype, use_external_data_format: false,
     session_options: {
       executionProviders: ['webgpu'], // réutilise ses tampons : l'écriture en redemande à chaque mot
       extra: { optimization: { constant_folding_max_output_size_in_bytes: '16777216' } }, // pas de copie des gros poids
-      ...(garde && { externalData: poids.map(({ path, data }) => ({ path, data })) })
-    },
-    dtype,
-    progress_callback: p => {
-      if (p.status !== 'progress' || !p.file.includes('onnx')) return;
-      recu[p.file] = p.loaded;
-      postMessage({ type: 'chargement', mo: Math.round(Object.values(recu).reduce((s, v) => s + v, 0) / 1e6) });
+      externalData
     }
-  }));
+  });
   poids.forEach(p => p.fermer());
-  if (garde && role === 'ecrire') {
-    fichierTable = await aLaDemande(`${FICHIERS}onnx/embed_tokens_${dtype.embed_tokens}.onnx_data`);
+  if (role === 'ecrire') {
+    fichierTable = await aLaDemande(`${FICHIERS}onnx/${fichier('embed_tokens', '.onnx_data')}`);
     const table = creerTable((a, b) => fichierTable.data.subarray(a, b), dtype.embed_tokens === 'q4f16');
     model.encode_text = async ({ input_ids }) => new tf.Tensor('float32', table(input_ids.data), [...input_ids.dims, 1536]);
   }
-  const l = adaptateur.limits;
-  return { tout: !garde, f16, tampon: l.maxBufferSize, liaison: l.maxStorageBufferBindingSize };
 }
 
 // L'encodeur visuel coupé en 8 calculs successifs. Safari arrête la puce graphique quand un calcul
 // dépasse 3 secondes environ, puis finit par fermer la page ; le résultat est le même qu'en un seul calcul.
-async function chargerEtapes(version, poids, onnx) {
-  ort ??= await import(`https://cdn.jsdelivr.net/npm/onnxruntime-web@${onnx.versions.web}/dist/ort.webgpu.min.mjs`);
+async function chargerEtapes(version, externalData, onnx) {
+  ort = await import(`https://cdn.jsdelivr.net/npm/onnxruntime-web@${onnx.versions.web}/dist/ort.webgpu.min.mjs`);
   ort.env.wasm.wasmPaths = onnx.wasm.wasmPaths;
   ort.env.wasm.numThreads = 1;
   ort.env.logLevel = 'error';
-  gardiens.ort ??= await ort.InferenceSession.create(FACTICE.slice(), { executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }] });
   etapes = [];
   // Une minuscule image traverse chaque morceau dès qu'il est chargé. La puce doit alors avoir fini de ranger
   // ses poids (110 Mo) et rendre leur copie provisoire avant le morceau suivant, au lieu de 870 Mo d'un coup.
@@ -153,11 +91,10 @@ async function chargerEtapes(version, poids, onnx) {
   for (let k = 1; k <= ETAPES; k++) {
     const r = await fetch(`vision/${version}-${k}.onnx`);
     if (!r.ok) throw new Error(`Étape ${k} introuvable (${r.status}).`);
-    const graphe = new Uint8Array(await r.arrayBuffer());
-    etapes.push(await enChargeant(() => ort.InferenceSession.create(graphe, {
+    etapes.push(await ort.InferenceSession.create(new Uint8Array(await r.arrayBuffer()), {
       executionProviders: [{ name: 'webgpu', storageBufferCacheMode: 'lazyRelease' }],
-      externalData: poids.map(({ path, data }) => ({ path, data }))
-    })));
+      externalData
+    }));
     await avancer(etapes.at(-1), essai);
     await (await ort.env.webgpu.device)?.queue.onSubmittedWorkDone();
   }
@@ -169,53 +106,48 @@ const avancer = async (e, t) => Object.assign(t, await e.run(Object.fromEntries(
 async function voirParEtapes({ pixel_values, image_grid_thw }) {
   const t = { pixel_values: new ort.Tensor('float32', pixel_values.data, pixel_values.dims),
               image_grid_thw: new ort.Tensor('int64', image_grid_thw.data, image_grid_thw.dims) };
-  let pire = 0;
-  for (const e of etapes) {
-    const debut = performance.now();
-    await avancer(e, t);
-    pire = Math.max(pire, performance.now() - debut);
-  }
-  return { data: t.image_features.data, dims: t.image_features.dims, pire };
+  for (const e of etapes) await avancer(e, t);
+  return t.image_features;
 }
 
-function preparer({ data, width, height, consigne = 'Text Recognition:' }) {
+async function voir({ data, width, height }) {
   const image = new tf.RawImage(new Uint8ClampedArray(data), width, height, 4).rgb();
-  const invite = processor.apply_chat_template(
-    [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: consigne }] }],
-    { add_generation_prompt: true });
-  return processor(invite, image);
-}
-
-async function voir(m) {
-  const { pixel_values, image_grid_thw } = await preparer(m), px = pixel_values.data;
+  const { pixel_values, image_grid_thw } = await processor.image_processor([image]), px = pixel_values.data;
   let differents = false;
   for (let i = 7; i < px.length && !differents; i += 7) differents = Math.abs(px[i] - px[i - 7]) > 0.5;
   if (!differents) throw new Error('image vide');
-  const r = etapes ? await voirParEtapes({ pixel_values, image_grid_thw }) : await model.encode_image({ pixel_values, image_grid_thw });
+  const r = await (etapes ? voirParEtapes({ pixel_values, image_grid_thw }) : model.encode_image({ pixel_values, image_grid_thw }));
   const traits = Float32Array.from(r.data), dims = [...r.dims];
   r.dispose?.();
   // Une puce graphique saturée peut rendre n'importe quoi sans erreur.
   let nuls = 0;
   for (let i = 0; i < traits.length; i += 101) { if (!Number.isFinite(traits[i])) throw new Error('calcul faux'); if (traits[i] === 0) nuls++; }
   if (nuls > traits.length / 101 / 2) throw new Error('calcul vide');
-  return { traits, dims, pire: r.pire };
+  return { traits, dims, grille: BigInt64Array.from(image_grid_thw.data) };
 }
 
-async function lire(m) {
-  const entrees = await preparer(m);
-  if (m.traits) model.encode_image = async () => new tf.Tensor('float32', m.traits, m.dims);
-  let texte = '', boucle = false;
+// Écrit le texte d'un bloc à partir de ce qui a été regardé : l'image elle-même n'est plus utile.
+async function lire({ traits, dims, grille, consigne }) {
+  const IMAGE = processor.constructor.image_token;
+  const invite = processor.apply_chat_template(
+    [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: consigne }] }], { add_generation_prompt: true });
+  const jetons = processor.tokenizer([invite.replace(IMAGE, IMAGE.repeat(dims[0]))]);
+  model.encode_image = async () => new tf.Tensor('float32', traits, dims);
+  let texte = '', boucle = false, mots = 0, envoi = Date.now();
   const arret = new tf.InterruptableStoppingCriteria();
   const streamer = new tf.TextStreamer(processor.tokenizer, {
     skip_prompt: true, skip_special_tokens: true,
+    token_callback_function: () => { mots++; },
     callback_function: t => { texte += t;
       if (!boucle && enBoucle(texte)) { boucle = true; arret.interrupt(); }
-      postMessage({ type: 'texte', texte }); }
+      if (Date.now() - envoi > 500) { envoi = Date.now(); postMessage({ type: 'texte', texte }); } }
   });
-  const sortie = await model.generate({ ...entrees, max_new_tokens: 2048, streamer, stopping_criteria: arret });
+  const sortie = await model.generate({ ...jetons, image_grid_thw: new tf.Tensor('int64', grille, [1, 3]),
+    pixel_values: new tf.Tensor('float32', new Float32Array(1), [1, 1]), // seulement pour dire « il y a une image »
+    max_new_tokens: LONGUEUR, streamer, stopping_criteria: arret });
   sortie?.dispose?.();
-  Object.values(entrees).forEach(t => t?.dispose?.());
-  return { texte: nettoyer(texte), boucle: boucle || vide(texte) };
+  // Un texte coupé par la limite de longueur n'est pas complet : il compte comme raté.
+  return { texte: nettoyer(texte), boucle: boucle || vide(texte) || mots >= LONGUEUR };
 }
 
 // Rend la mémoire de la puce graphique tout de suite, sans attendre Safari.
@@ -226,7 +158,7 @@ async function fermer() {
   (await (ort?.env || tf?.env.backends.onnx).webgpu?.device)?.destroy?.();
 }
 
-const ACTIONS = { charger: m => charger(m.qualite, m.leger, m.role), voir, lire, fermer };
+const ACTIONS = { charger, voir, lire, fermer };
 onmessage = async ({ data: m }) => {
   try {
     postMessage({ type: 'fini', valeur: await ACTIONS[m.type](m) });

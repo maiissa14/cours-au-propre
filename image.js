@@ -43,7 +43,8 @@ export function reduire({ data, width: l, height: h }, L, H) {
 
 export async function ouvrir(fichier, largeurMax) {
   let image;
-  for (let essai = 1; essai <= 4; essai++) {
+  for (let essai = 1; essai <= 3; essai++) {
+    if (essai > 1) await pause(800 * essai); // image effacée par Safari, ou page vraiment blanche
     const bitmap = await createImageBitmap(fichier), c = document.createElement('canvas');
     c.width = bitmap.width;
     c.height = bitmap.height;
@@ -57,7 +58,6 @@ export async function ouvrir(fichier, largeurMax) {
     bitmap.close();
     c.width = c.height = 0;
     if (image && !uniforme(image)) break;
-    await pause(1500 * essai); // image effacée par Safari, ou page vraiment blanche
   }
   if (!image) throw new Error('mémoire pleine (image).');
   if (image.width > largeurMax) image = reduire(image, largeurMax, Math.round(image.height * largeurMax / image.width));

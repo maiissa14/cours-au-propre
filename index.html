@@ -79,395 +79,69 @@ try {
 <button id="copier">Copier</button>
 <pre id="journal"></pre>
 </details>
-<p><small>Version 22</small></p>
+<p><small>Version 25</small></p>
 <script type="module">
-import * as travail from './travail.js?v=10';
-import { creerZip } from './zip.js?v=6';
-import { ouvrirPdf, lirePages, fermerPdf, pageEnImage } from './pdf.js?v=10';
-import { documents, pourCours } from './export.js?v=13';
-import { ouvrir, reduire, decouper, versCanvas, uniforme } from './image.js?v=10';
-import { compacter } from './nettoyage.js?v=21';
+import * as travail from './travail.js?v=25';
+import { creerZip } from './zip.js?v=25';
+import { ouvrirPdf, lirePages, fermerPdf, pageEnImage } from './pdf.js?v=25';
+import { documents, pourCours } from './export.js?v=25';
+import { versCanvas } from './image.js?v=25';
+import { convertir, nouveauLot, reperer, garder, noter, lireJournal, demarrer, etreSeul } from './conversion.js?v=25';
 const $ = id => document.getElementById(id);
-// Pendant une conversion, les messages vont dans l'écran de suivi.
-let vue = null;
-const etat = t => {
-  $('etat').textContent = t;
-  if (vue) suivre({ detail: t });
-};
-function suivre(v) {
-  Object.assign(vue, v);
-  montrerSuivi(vue);
-  localStorage.setItem('vue', JSON.stringify(vue));
-}
-const LARGEUR = 1600; // largeur des pages, en pixels
-// La mémoire demandée à la puce graphique augmente avec le CARRÉ de la surface lue d'un coup.
-// Un bloc trop grand est réduit, jamais coupé.
-// Au-delà de 1 500 carrés (300 000 pixels) d'un coup, Safari ferme souvent la page. À 230 000, le texte lu est le même.
-// La seconde valeur sert seulement pour un bloc ou une page qui a déjà échoué.
-const AIRES = [230000, 150000];
-let niveau = 0;
-let puce = '';
+let vue = null; // ce que montre l'écran de conversion
+const etat = t => { $('etat').textContent = t; };
 $('sortie').value = localStorage.getItem('md') || '';
 
-// Boîte noire : chaque action est notée AVANT d'être faite, puis complétée par sa durée.
-// Après un plantage, la dernière ligne sans durée dit donc ce qui était en cours.
-const ouverture = Date.now();
-let journal = [];
-try { journal = JSON.parse(localStorage.getItem('journal')) || []; } catch {}
-function noter(texte) {
-  journal.push(`${new Date().toLocaleTimeString('fr')} (+${Math.round((Date.now() - ouverture) / 1000)} s) ${texte}`);
-  journal = journal.slice(-80);
-  localStorage.setItem('journal', JSON.stringify(journal));
-}
-async function noterPendant(texte, f) {
-  const t = Date.now();
-  noter(texte);
-  const i = journal.length - 1, ligne = journal[i];
-  const finir = fin => {
-    const k = journal.lastIndexOf(ligne);
-    if (k >= 0) journal[k] = `${ligne} → ${fin} ${((Date.now() - t) / 1000).toFixed(1)} s`;
-    localStorage.setItem('journal', JSON.stringify(journal));
-  };
-  try { const r = await f(); finir(r?.pire ? `ok (étape la plus longue ${(r.pire / 1000).toFixed(1)} s)` : r?.texte ? `ok, ${r.texte.length} signes, ${Math.round(r.texte.length / (Date.now() - t) * 1000)} par seconde,` : 'ok'); return r; } catch (e) { finir(`ÉCHEC « …${String(e.message).replace(/\s+/g, ' ').slice(-170)} »`); throw e; }
-}
-const montrerJournal = () => $('journal').textContent = [...journal].reverse().join('\n') || 'Rien pour le moment.';
+// Réglages gardés d'une actualisation à l'autre.
+$('qualite').value = localStorage.getItem('qualite') || 'normal';
+$('qualite').onchange = () => garder('qualite', $('qualite').value);
+$('entetes').checked = localStorage.getItem('entetes') === '1';
+$('entetes').onchange = () => garder('entetes', $('entetes').checked ? '1' : '');
+
+// Boîte noire
+const montrerJournal = () => { $('journal').textContent = lireJournal() || 'Rien pour le moment.'; };
 $('boite').ontoggle = montrerJournal;
 setInterval(() => $('boite').open && montrerJournal(), 1000);
-$('copier').onclick = () => navigator.clipboard.writeText($('journal').textContent).then(() => $('copier').textContent = 'Copié', () => $('copier').textContent = 'Sélectionnez le texte à la main');
-noter(`— Ouverture, version 22${localStorage.getItem('auto') ? (sessionStorage.getItem('voulue') ? ', actualisation prévue' : ', APRÈS UN PLANTAGE ou une fermeture') : ''}`);
-sessionStorage.removeItem('voulue');
+$('copier').onclick = () => navigator.clipboard.writeText(lireJournal()).then(() => { $('copier').textContent = 'Copié'; }, () => { $('copier').textContent = 'Sélectionnez le texte à la main'; });
 
-// Temps passé dans chaque étape, gardé d'une actualisation à l'autre.
-const stats = JSON.parse(localStorage.getItem('stats') || 'null') || { pages: 0, preparer: 0, regarder: 0, ecrire: 0, total: 0 };
-async function chrono(nom, f) {
-  const t = Date.now();
-  try { return await f(); } finally { stats[nom] += Date.now() - t; }
-}
-
-// Programme isolé : s'il plante, on le supprime et on en crée un neuf.
-class Aide {
-  constructor(fichier) { this.w = new Worker(fichier + '?v=22', { type: 'module' }); }
-  demander(message, suivi = () => {}) {
-    return new Promise((ok, echec) => {
-      this.w.onmessage = ({ data }) => {
-        if (data.type === 'fini') ok(data.valeur);
-        else if (data.type === 'erreur') echec(new Error(data.message));
-        else suivi(data);
-      };
-      this.w.onerror = e => echec(new Error(e.message || 'Le programme s’est arrêté.'));
-      this.w.postMessage(message);
-    });
-  }
-  arreter() { this.w.terminate(); }
-}
-
-// Repère les blocs de chaque page de la liste [{ nom, fichier() }].
-async function reperer(liste, apres = () => {}) {
-  const aide = new Aide('reperage.js');
-  try {
-    etat('Préparation du repérage…');
-    await aide.demander({ type: 'charger' }, d => etat(`Modèle de repérage : ${d.mo} / 131 Mo`));
-    const resultats = [];
-    $('apercus').replaceChildren();
-    for (const [i, f] of liste.entries()) {
-      etat(`Repérage des blocs : page ${i + 1}/${liste.length}…`);
-      const page = await ouvrir(await f.fichier(), LARGEUR), petite = reduire(page, 800, 800);
-      const blocs = await aide.demander({ type: 'reperer', page: page.data.slice().buffer, petite: petite.data.buffer,
-        largeur: page.width, hauteur: page.height });
-      resultats.push(blocs);
-      await apres(i, blocs);
-      if (i < 3) apercu(page, blocs);
-    }
-    return resultats;
-  } finally {
-    aide.arreter(); // libère la mémoire avant de charger le modèle de lecture
-  }
-}
-
-function apercu(page, blocs) {
-  const c = versCanvas(page), g = c.getContext('2d');
-  g.font = 'bold 22px system-ui';
-  g.lineWidth = 3;
-  for (const b of blocs) {
-    g.strokeStyle = g.fillStyle = b.ignore ? '#888' : b.figure ? '#c60' : b.reste ? '#a0a' : b.type === 'display_formula' ? '#080' : '#06c';
-    g.strokeRect(b.x1 - 4, b.y1 - 4, b.x2 - b.x1 + 8, b.y2 - b.y1 + 8);
-    g.fillText(b.numero, Math.max(2, b.x1 - 36), b.y1 + 20);
-  }
-  $('apercus').append(c);
-}
-
-function mettreEnForme(bloc, t) {
-  if (!t) return '';
-  if (bloc.type === 'display_formula') return /^\$\$/.test(t) ? t : `$$\n${t.replace(/^\$|\$$/g, '')}\n$$`;
-  if (bloc.type === 'doc_title') return '# ' + t.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ');
-  if (bloc.type === 'sous_titre') return '### ' + t.replace(/^#+\s*/, '').replace(/\*\*/g, '').replace(/\s*\n\s*/g, ' ');
-  if (bloc.type === 'paragraph_title') return '## ' + t.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ');
-  return t;
-}
-
-const consigne = b => b.type === 'display_formula' ? 'Formula Recognition:' : b.type === 'table' ? 'Table Recognition:' : 'Text Recognition:';
-
-let lecteur = null, roleCharge, sansStockage = false;
-async function chargerLecteur(role) {
-  const qualite = $('qualite').value;
-  if (lecteur && (roleCharge === role + qualite || lecteur.tout)) return;
-  if (lecteur && !roleCharge.endsWith(qualite)) await liberer();
-  for (let essai = 1; ; essai++) {
-    // Le même lecteur change de moitié sans fermer sa connexion à la puce graphique : la fermer fait échouer la suivante.
-    const garde = lecteur, l = garde || new Aide('lecteur.js');
-    lecteur = null;
-    try {
-      if (!vue?.detail.startsWith('Page')) etat('Préparation…');
-      const p = await noterPendant(`charge la moitié « ${role} »`, () => l.demander({ type: 'charger', qualite, leger: moteurLeger, role }, d => {
-        const total = qualite === 'max' ? 1480 : 1260;
-        if (d.type === 'telechargement') { if (d.mo < total * 0.97 && !vue?.detail.startsWith('Page')) etat(`Modèle : ${d.mo} Mo sur environ ${total}…`); }
-        else if (d.type === 'enregistre') { if (d.reseau) etat('Modèle enregistré sur l’appareil. Préparation…'); }
-        else if (d.type === 'sansStockage') sansStockage = true;
-        else if (d.type === 'chargement' && sansStockage) etat(`Navigation privée ? Le modèle ne peut pas être gardé. Téléchargement : ${d.mo} Mo`);
-      }));
-      puce = `f16 ${p.f16 ? 'oui' : 'non'}, tampon ${Math.round(p.tampon / 1e6)} Mo, liaison ${Math.round(p.liaison / 1e6)} Mo`;
-      lecteur = l;
-      lecteur.tout = p.tout; // sans stockage, tout reste chargé d'un coup
-      roleCharge = role + qualite;
-      return;
-    } catch (e) {
-      l.arreter();
-      if (garde) { await pause(1000); continue; } // on repart avec un lecteur neuf
-      const memoire = /memory|backend/i.test(e.message);
-      if (memoire && essai >= 4) throw new Error('la mémoire de l’appareil est pleine. Vos pages terminées sont enregistrées : fermez cet onglet, rouvrez le site et touchez « Reprendre le lot ».');
-      if (!memoire) throw e;
-      etat('Mémoire pleine : attente avant de continuer…'); // Safari met du temps à la rendre
-      await pause(5000 * essai);
-    }
-  }
-}
-
-const pause = ms => new Promise(ok => setTimeout(ok, ms));
-let moteurLeger = true, dejaLu = localStorage.getItem('moteurOk') === '1'; // ce moteur a déjà marché ici
-async function liberer() {
-  noter('range la moitié en mémoire');
-  const l = lecteur;
-  lecteur = null;
-  await Promise.race([l.demander({ type: 'fermer' }).catch(() => {}), pause(4000)]);
-  l.arreter();
-  await pause(1000);
-}
-
-let echecsDeSuite = 0;
-// Un bloc voisin n'est effacé que s'il est vraiment à l'intérieur : sinon on rognerait des lettres.
-function dedans(b, g) {
-  const l = Math.min(b.x2, g.x2) - Math.max(b.x1, g.x1), h = Math.min(b.y2, g.y2) - Math.max(b.y1, g.y1);
-  return l > 0 && h > 0 && l * h > 0.7 * (b.x2 - b.x1) * (b.y2 - b.y1);
-}
-const decoupe = t => decouper(t.page, t.bloc, t.bloc.reste ? t.blocs.filter(b => !b.reste && dedans(b, t.bloc)) : [], AIRES[niveau]);
-
-// Une étape du modèle, reprise avec un lecteur neuf si la puce graphique abandonne.
-async function etape(role, message) {
-  const avant = niveau;
-  for (let essai = 1; ; essai++) {
-    await chrono('preparer', () => chargerLecteur(role));
-    const m = message();
-    try {
-      const r = await noterPendant(`${role} ${m.nom} ${m.contenu.width}×${m.contenu.height}`, () => chrono(role === 'voir' ? 'regarder' : 'ecrire', () => lecteur.demander(m.contenu, m.suivi)));
-      echecsDeSuite = 0;
-      niveau = avant;
-      if (!dejaLu) localStorage.setItem('moteurOk', '1');
-      dejaLu = true;
-      return r;
-    } catch (e) {
-      await liberer(); // la puce graphique peut être perdue
-      if (!dejaLu) moteurLeger = !moteurLeger; // ce navigateur préfère peut-être l'autre version du moteur
-      // La puce graphique flanche surtout juste après un chargement : le même bloc passe d'habitude à l'essai suivant.
-      // L'image n'est réduite qu'au dernier essai.
-      if (essai < 4) {
-        if (essai === 3 && role === 'voir') niveau = 1;
-        await pause(1000 * essai);
-        continue;
-      }
-      if (++echecsDeSuite >= 2) throw new Error(`La lecture échoue sur cet appareil. Détail : ${e.message} (${puce}, bloc ${m.contenu.width}×${m.contenu.height})`);
-      niveau = avant;
-      return null;
-    }
-  }
-}
-
-async function regarder(t) {
-  const r = await etape('voir', () => { t.image = decoupe(t); return { nom: t.nom, contenu: { type: 'voir', ...t.image } }; });
-  Object.assign(t, r || { perdu: true });
-}
-
-let affiche = 0; // l'écran n'est rafraîchi que quatre fois par seconde
-async function ecrire(t, suivi) {
-  if (t.perdu) return '[ILLISIBLE]';
-  let demande = consigne(t.bloc);
-  for (let essai = 1; essai <= 2; essai++) {
-    const r = await etape('ecrire', () => ({ nom: t.nom, suivi: d => { if (Date.now() - affiche > 250) { affiche = Date.now(); suivi(d.texte); } },
-      contenu: { type: 'lire', ...(t.image ||= decoupe(t)), consigne: demande, traits: t.traits, dims: t.dims } }));
-    if (!r) break;
-    if (!r.boucle) return compacter(mettreEnForme(t.bloc, r.texte));
-    demande = demande === 'Text Recognition:' ? 'Formula Recognition:' : 'Text Recognition:'; // rien de lisible : autre consigne
-  }
-  return '[ILLISIBLE]';
-}
-
-// Découpe une figure dans l'image d'origine, en pleine qualité.
-async function decouperFigure(grande, page, b) {
-  const k = grande.width / page.width, M = 10;
-  const x = Math.round(Math.max(0, b.x1 - M) * k), y = Math.round(Math.max(0, b.y1 - M) * k);
-  const l = Math.floor(Math.min(page.width, b.x2 + M) * k) - x, h = Math.floor(Math.min(page.height, b.y2 + M) * k) - y;
-  const z = { data: new Uint8ClampedArray(l * h * 4), width: l, height: h };
-  for (let j = 0; j < h; j++) z.data.set(grande.data.subarray(((y + j) * grande.width + x) * 4, ((y + j) * grande.width + x + l) * 4), j * l * 4);
-  for (let essai = 1; ; essai++) {
-    const png = await new Promise(ok => versCanvas(z).toBlob(ok, 'image/png'));
-    if (png && (uniforme(z) || !uniforme(await ouvrir(png, 1e9)))) return new Uint8Array(await png.arrayBuffer());
-    if (essai === 3) throw new Error('mémoire pleine (figure).');
-    await pause(2000);
-  }
-}
-
-const CALCUL = 'Calcul à recopier';
-async function enGrand(p) {
-  const g = await ouvrir(await travail.image(p, 2400), 4000);
-  await travail.oublierPdf();
-  return g;
-}
-async function photo(p, page, bloc, legende, grande) {
-  const nom = `figures/${p.cle || 'L1'}-p${p.page || p.i + 1}-${p.figures.length + 1}.png`;
-  p.figures.push({ nom, octets: await decouperFigure(grande, page, bloc) });
-  return `![${legende}](${nom})`;
-}
-// Illisible, flèche écrite des deux côtés, ou ligne perdue dans un calcul de deux lignes.
-const douteux = t => t.texte === '[ILLISIBLE]' || /\\xrightarrow\s*\[\s*[^\]\s][^\]]*\]\s*\{\s*[^}\s]/.test(t.texte) ||
-  (t.bloc.lignes === 2 && !/\\\\/.test(t.texte));
-
-const texteDe = pages => pages.filter(p => p.texte).map(p => p.texte).join('\n\n');
-const duree = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace('.', ',')} h`;
-
-const ENTETES = ['header', 'footer', 'number'];
-$('entetes').checked = localStorage.getItem('entetes') === '1';
-$('entetes').onchange = () => localStorage.setItem('entetes', $('entetes').checked ? '1' : '');
-
-async function convertir() {
-  const pages = await travail.pages(), aFaire = pages.filter(p => !p.fini);
-  const nomDe = p => p.nom === 'images' ? 'Vos images' : p.nom, reprise = localStorage.getItem('auto') && JSON.parse(localStorage.getItem('vue') || 'null');
-  const faites = pages.length - aFaire.length;
-  vue = { temps: '', detail: 'Préparation…', ...reprise, nom: nomDe(aFaire[0]), faites, avance: Math.max(faites, reprise ? Math.min(reprise.avance, faites + 1) : 0), total: pages.length };
-  suivre({});
+// Écran de conversion : réapparaît tel quel quand la page s'actualise.
+const ecran = {
+  suivre(v) {
+    Object.assign(vue, v, { avance: Math.max(vue.avance, v.avance || 0) }); // la barre ne recule jamais
+    montrerSuivi(vue);
+    garder('vue', vue);
+  },
+  montrer(texte) { if ($('sortie').value !== texte) $('sortie').value = texte; }
+};
+async function lancerLot() {
+  let avant = null;
+  try { avant = localStorage.getItem('auto') && JSON.parse(localStorage.getItem('vue')); } catch {}
+  vue = { nom: '', faites: 0, total: 1, avance: 0, temps: '', detail: 'Préparation…', ...avant };
   document.documentElement.classList.add('conversion');
   setTimeout(() => document.documentElement.classList.add('anime'), 300);
-  const sansBlocs = aFaire.filter(p => !p.blocs || p.largeur !== LARGEUR);
-  if (sansBlocs.length) await reperer(sansBlocs.map(p => ({ fichier: () => travail.image(p, LARGEUR) })),
-    (n, blocs) => { Object.assign(sansBlocs[n], { blocs, largeur: LARGEUR }); return travail.noter(sansBlocs[n]); });
-  localStorage.setItem('auto', '1'); // si Safari ferme la page, elle reprendra toute seule
-  echecsDeSuite = 0;
-  let repere = Date.now(), faitesIci = 0;
-  const cleDe = p => p.cle || 'L1', numeroDe = p => p.page || p.i + 1;
-  const avancer = (p, n, part, detail) => suivre({ nom: nomDe(p), faites: faites + n, detail,
-    avance: Math.max(vue.avance, faites + n + part), // la barre ne recule jamais
-    temps: stats.pages ? `Encore environ ${duree(stats.total / 1000 / stats.pages * (aFaire.length - n - part))}` : 'Calcul du temps…' });
-  for (let n = 0; n < aFaire.length;) {
-    // Une page à la fois : changer de moitié de modèle à chaque page vide la mémoire, sinon Safari ferme l'onglet.
-    const groupe = aFaire.slice(n, n + 1), taches = new Map();
-    for (const p of groupe) {
-      p.figures = [];
-      p.essais++;
-      niveau = p.essais > 1 ? 1 : 0; // cette page a déjà fait fermer Safari
-      await travail.noter(p);
-      const liste = [];
-      taches.set(p, liste);
-      const page = await ouvrir(await travail.image(p, LARGEUR), LARGEUR);
-      if (p.essais > 3) { // trois fermetures sur cette page : on la garde entière en photo
-        liste.push({ texte: await photo(p, page, { x1: 0, y1: 0, x2: page.width, y2: page.height }, 'Page à recopier', await enGrand(p)) });
-        continue;
-      }
-      await travail.oublierPdf(); // libère la mémoire pendant la lecture
-      let grande;
-      for (const b of p.blocs) {
-        if (b.ignore && !($('entetes').checked && ENTETES.includes(b.type))) continue;
-        if (b.figure) {
-          grande ??= await enGrand(p);
-          liste.push({ texte: await photo(p, page, b, b.calcul ? CALCUL : 'Figure', grande) });
-        } else liste.push({ bloc: b, blocs: p.blocs, page, nom: `p${p.i + 1} b${b.numero}` });
-      }
-    }
-    await chrono('preparer', () => chargerLecteur('voir'));
-    if (!lecteur.tout) for (const [p, liste] of taches) for (const t of liste) if (t.bloc) {
-      avancer(p, n, 0.3 * liste.indexOf(t) / liste.length, `Page ${p.i + 1} : regarde le bloc ${t.bloc.numero} sur ${p.blocs.length}`);
-      await regarder(t);
-    }
-    for (const [p, liste] of taches) {
-      // En tête : le document (au changement de document), puis le numéro de page.
-      const premiere = !pages.some(q => q.i < p.i && cleDe(q) === cleDe(p));
-      const entete = (premiere ? `<!-- ${cleDe(p)} : ${p.nom.replace(/--+/g, '-')} -->\n` : '') + `<!-- p. ${numeroDe(p)} -->\n`;
-      const morceaux = [];
-      const montrer = (extra = '') => {
-        const t = entete + [...morceaux, extra].filter(Boolean).join('\n\n');
-        $('sortie').value = [...pages.filter(q => q.fini && q.i < p.i).map(q => q.texte), t].filter(Boolean).join('\n\n');
-      };
-      for (const t of liste) {
-        if (t.bloc) {
-          avancer(p, n, 0.3 + 0.7 * liste.indexOf(t) / liste.length, `Page ${p.i + 1} : écrit le bloc ${t.bloc.numero} sur ${p.blocs.length}`);
-          t.texte = await ecrire(t, montrer);
-          if (douteux(t)) t.texte = await photo(p, t.page, t.bloc, t.bloc.type === 'display_formula' ? CALCUL : 'Passage à recopier', await enGrand(p)); // mieux vaut une photo qu'un texte faux
-          t.traits = t.image = t.page = null; // libère la mémoire
-        }
-        morceaux.push(t.texte);
-        montrer();
-      }
-      p.texte = entete + morceaux.filter(Boolean).join('\n\n');
-      p.fini = true;
-      await travail.noter(p);
-      localStorage.setItem('md', $('sortie').value);
-      n++;
-      suivre({ faites: faites + n, avance: Math.max(vue.avance, faites + n) });
-      stats.pages++;
-      stats.total += Date.now() - repere;
-      repere = Date.now();
-      localStorage.setItem('stats', JSON.stringify(stats));
-      localStorage.removeItem('relances');
-      // Safari ne rend pas toute la mémoire : on actualise la page, qui continue toute seule.
-      if (++faitesIci >= 2 && n < aFaire.length) {
-        if (lecteur) await liberer();
-        sessionStorage.setItem('defilement', scrollY);
-        sessionStorage.setItem('voulue', '1');
-        location.reload();
-        await new Promise(() => {});
-      }
-    }
-  }
-  if (lecteur) await liberer();
-  await travail.oublierPdf();
-  localStorage.removeItem('auto');
+  const bilan = await convertir(ecran);
   finirSuivi();
-  const parPage = nom => Math.round(stats[nom] / 1000 / Math.max(1, stats.pages));
-  $('sortie').value = texteDe(pages);
-  localStorage.setItem('md', $('sortie').value);
-  const figures = pages.reduce((t, p) => t + p.figures.length, 0);
-  const calculs = ($('sortie').value.match(/!\[(?:Calcul|Passage|Page) à recopier\]/g) || []).length;
-  etat(`Terminé : ${pages.length} page(s) en ${duree(stats.total / 1000)}, soit ${parPage('total')} s par page (préparer ${parPage('preparer')}, regarder ${parPage('regarder')}, écrire ${parPage('ecrire')}). ${figures - calculs} figure(s), ${calculs} passage(s) gardé(s) en photo, à recopier.${figures ? ' Prenez le .zip pour avoir les images.' : ''}`);
+  etat(bilan);
 }
-
 function finirSuivi() {
   vue = null;
+  localStorage.removeItem('auto');
   localStorage.removeItem('vue');
   document.documentElement.classList.remove('conversion', 'anime');
 }
 
 async function lancer(action) {
   const boutons = ['go', 'voir', 'reprendre', 'images', 'qualite', 'sortie', 'pages', 'numero', 'entetes'];
-  boutons.forEach(b => $(b).disabled = true);
-  let veille;
+  boutons.forEach(b => { $(b).disabled = true; });
   try {
     await navigator.storage?.persist?.().catch(() => {}); // demande à Safari de ne pas effacer les modèles
-    veille = await navigator.wakeLock?.request('screen').catch(() => null);
     await action();
   } catch (e) {
-    localStorage.removeItem('auto');
     finirSuivi();
+    noter('arrêt : ' + (e.message || e));
     etat('Erreur : ' + (e.message || e));
   }
-  veille?.release().catch(() => {});
-  boutons.forEach(b => $(b).disabled = false);
+  boutons.forEach(b => { $(b).disabled = false; });
   await proposerReprise();
 }
 
@@ -498,8 +172,19 @@ async function documentsChoisis() {
 }
 
 const choisis = () => [...$('images').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
-
 const RIEN = 'Choisissez d’abord un PDF ou des images.';
+
+function apercu(page, blocs) {
+  const c = versCanvas(page), g = c.getContext('2d');
+  g.font = 'bold 22px system-ui';
+  g.lineWidth = 3;
+  for (const b of blocs) {
+    g.strokeStyle = g.fillStyle = b.ignore ? '#888' : b.figure ? '#c60' : b.reste ? '#a0a' : b.type === 'display_formula' ? '#080' : '#06c';
+    g.strokeRect(b.x1 - 4, b.y1 - 4, b.x2 - b.x1 + 8, b.y2 - b.y1 + 8);
+    g.fillText(b.numero, Math.max(2, b.x1 - 36), b.y1 + 20);
+  }
+  $('apercus').append(c);
+}
 
 $('voir').onclick = () => {
   if (!choisis().length) return etat(RIEN);
@@ -509,7 +194,8 @@ $('voir').onclick = () => {
       const octets = await d.pdf?.arrayBuffer();
       for (const p of d.pages) liste.push({ fichier: () => p.fichier || pageEnImage(octets.slice(0), 'voir-' + d.cle, p.page) });
     }
-    const r = await reperer(liste.slice(0, 3)); // un simple aperçu
+    $('apercus').replaceChildren();
+    const r = await reperer(liste.slice(0, 3), { dire: etat, apercu: (i, page, blocs) => apercu(page, blocs) });
     await fermerPdf();
     etat(`Aperçu des ${r.length} premières pages. Blocs trouvés : ${r.map(b => b.length).join(', ')}. Vérifiez les cadres plus bas.`);
   });
@@ -521,20 +207,30 @@ $('go').onclick = async () => {
   try { etat('Ouverture…'); docs = await documentsChoisis(); } catch (e) { return etat('Erreur : ' + e.message); }
   const n = docs.reduce((t, d) => t + d.pages.length, 0);
   etat(docs.map(d => `${d.cle} : ${d.nom}, ${d.pages.length} page(s)`).join(' ; '));
+  if (!await etreSeul()) return etat(AILLEURS);
   if ((await travail.pages()).length && !confirm(`Commencer un nouveau lot de ${n} page(s) ? Le texte et les figures du lot précédent seront remplacés.`)) return;
   lancer(async () => {
     etat('Enregistrement des fichiers…');
     $('sortie').value = '';
-    localStorage.removeItem('md');
+    $('apercus').replaceChildren();
+    nouveauLot();
     await travail.nouveau(docs);
-    Object.assign(stats, { pages: 0, preparer: 0, regarder: 0, ecrire: 0, total: 0 });
-    localStorage.removeItem('stats');
-    await convertir();
+    garder('qualite', $('qualite').value);
+    // On repart d'une page neuve : la mémoire du lot précédent ou de l'aperçu est rendue.
+    garder('auto', '1');
+    garder('vue', { nom: docs[0].nom === 'images' ? 'Vos images' : docs[0].nom, faites: 0, total: n, avance: 0, temps: '', detail: 'Préparation…' });
+    sessionStorage.setItem('voulue', 'nouveau lot');
+    location.reload();
+    await new Promise(() => {});
   });
 };
 
-$('reprendre').onclick = () => lancer(convertir);
-$('sortie').oninput = () => localStorage.setItem('md', $('sortie').value); // garde vos corrections
+$('reprendre').onclick = async () => {
+  if (!await etreSeul()) return etat(AILLEURS);
+  localStorage.removeItem('relances');
+  lancer(lancerLot);
+};
+$('sortie').oninput = () => garder('md', $('sortie').value); // garde vos corrections
 
 function enregistrer(blob, nom) {
   const a = document.createElement('a');
@@ -543,9 +239,7 @@ function enregistrer(blob, nom) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-
 const enOctets = t => new TextEncoder().encode(t);
-const figures = async () => (await travail.pages()).flatMap(p => p.figures);
 
 // Le texte seul, avec les balises de page ; un .zip seulement s'il y a plusieurs documents.
 $('dl').onclick = () => {
@@ -556,29 +250,24 @@ $('dl').onclick = () => {
 // Texte et images : les figures s'affichent dans le texte.
 $('zip').onclick = async () => {
   const docs = documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: enOctets(d.texte) }));
-  enregistrer(creerZip([...docs, ...await figures()]), 'texte-et-figures.zip');
+  enregistrer(creerZip([...docs, ...(await travail.pages()).flatMap(p => p.figures)]), 'texte-et-figures.zip');
 };
 
-$('arreter').onclick = () => {
+$('arreter').onclick = () => { // les blocs terminés sont enregistrés
   noter('bouton Arrêter');
-  localStorage.removeItem('auto');
-  localStorage.removeItem('vue');
-  location.reload(); // les pages terminées sont enregistrées
+  for (const c of ['auto', 'vue', 'encours']) localStorage.removeItem(c);
+  location.reload();
 };
 
-await proposerReprise();
-if (localStorage.getItem('auto') && !$('reprendre').hidden) {
-  const relances = Number(localStorage.getItem('relances')) + 1;
-  localStorage.setItem('relances', relances);
-  if (relances > 5) { // aucune page finie malgré cinq reprises
-    localStorage.removeItem('auto');
-    localStorage.removeItem('relances');
-    finirSuivi();
-    etat('Safari ferme la page à chaque essai. Fermez les autres onglets et applications, puis touchez « Reprendre le lot ».');
-  } else lancer(async () => {
-    scrollTo(0, Number(sessionStorage.getItem('defilement')));
-    if (document.hidden) await new Promise(ok => document.addEventListener('visibilitychange', ok, { once: true }));
-    await convertir();
-  });
+const AILLEURS = 'Une conversion est déjà en cours dans un autre onglet. Continuez dans cet onglet-là, ou fermez-le puis actualisez cette page.';
+const seul = await demarrer();
+if (seul) await proposerReprise();
+if (!seul) {
+  document.documentElement.classList.remove('conversion', 'anime');
+  document.querySelectorAll('.reglages button, .reglages input, .reglages select').forEach(b => { b.disabled = true; });
+  etat(AILLEURS);
+} else if (localStorage.getItem('auto') && !$('reprendre').hidden) {
+  scrollTo(0, Number(sessionStorage.getItem('defilement')));
+  lancer(lancerLot);
 } else finirSuivi();
 </script></body></html>

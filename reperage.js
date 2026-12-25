@@ -1,6 +1,6 @@
 // Repère les blocs d'une page (PP-DocLayoutV3) sur le processeur, sans la puce graphique.
-import { construireBlocs } from './blocs.js?v=13';
-import { assurer, disponible, lireFichier } from './stockage.js?v=8';
+import { construireBlocs } from './blocs.js?v=25';
+import { assurer, disponible, lireFichier } from './stockage.js?v=25';
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/';
 const MODELE = 'https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx';
 let ort, session;
