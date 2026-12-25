@@ -109,6 +109,21 @@ Et en maths, soit la matrice
 </div></section>
 
 <section class="bande"><div>
+<details id="comment">
+<summary>Comment ça marche ?</summary>
+<p>Une photo n’est qu’une image : l’ordinateur y voit des points noirs et blancs, pas des mots. L’<b>OCR</b> (reconnaissance de caractères) est la lecture de cette image pour en retrouver le texte. Ici, c’est une intelligence artificielle, MinerU, qui lit.</p>
+<ol>
+<li><b>Envoi.</b> Votre fichier part chez MinerU, par un petit relais qui peut garder la clé cachée.</li>
+<li><b>Repérage.</b> Sur chaque page, elle repère les zones : titres, paragraphes, tableaux, figures, formules.</li>
+<li><b>Lecture.</b> Elle lit chaque zone et écrit le texte. Les formules sont écrites en LaTeX, une façon de noter les maths avec des lettres.</li>
+<li><b>Assemblage.</b> Les morceaux sont remis dans l’ordre de lecture.</li>
+<li><b>Vérification.</b> Ce site compare chaque page avec ce qui a été lu. Un passage sauté est ajouté en photo, à sa place.</li>
+</ol>
+<p>Même si votre PDF contient déjà du texte, il est relu comme une image.</p>
+</details>
+</div></section>
+
+<section class="bande" style="padding-top:0"><div>
 <h2>Bon à savoir</h2>
 <div class="savoir">
 <div><h3>Relisez toujours</h3><p>Un passage oublié est ajouté en photo, mais un mot ou une formule peut être mal lu.</p></div>
@@ -132,7 +147,7 @@ Et en maths, soit la matrice
 <button id="lien" type="button" hidden>Copier le lien sans réglages</button>
 <p id="verdict" role="status"></p>
 </details>
-<p><small>MinerU, version 8</small></p></section>
+<p><small>MinerU, version 9</small></p></section>
 </main>
 <script type="module">
 import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=7';
