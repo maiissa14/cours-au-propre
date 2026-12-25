@@ -27,3 +27,9 @@ Essayé puis abandonné sur iPad M1 : écrire quatre blocs à la fois (plus lent
 (plantages), le modèle entièrement compressé (colonnes de matrices perdues).
 
 Adresse : https://maiissa14.github.io/images-vers-markdown/
+
+## Version Colab, plus rapide
+
+[Ouvrir dans Colab](https://colab.research.google.com/github/maiissa14/images-vers-markdown/blob/main/colab/convertir.ipynb) :
+deux boutons, aucun code à lire. `colab/convertir.py` reprend le découpage et la mise au propre du site, mais lit beaucoup de
+blocs en même temps avec le modèle non compressé. Les fichiers sont alors envoyés à une machine de Google, dont le temps gratuit est limité.
