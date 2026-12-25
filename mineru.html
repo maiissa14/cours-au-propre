@@ -72,6 +72,7 @@ label.large input{width:100%;margin-top:6px}
 code{overflow-wrap:anywhere}
 .premiere{padding-block:22px 14px}
 .premiere details{border:2px solid var(--encre);border-radius:14px;padding:12px 18px}
+.premiere h3{font-size:19px;margin:18px 0 6px}.premiere h3.autre{border-top:1.5px solid var(--trait);padding-top:18px;margin-top:22px}
 .premiere summary{font-size:21px;display:list-item;min-height:0;padding-block:6px}
 .boites{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 40px;align-items:start}
 .boites figure{margin:14px auto 0;transform:none;max-width:360px;width:100%}
@@ -164,11 +165,14 @@ Vapeur &amp; 100 °C et plus
 
 <section class="bande premiere"><details id="reglages">
 <summary>Première ouverture du site&nbsp;?</summary>
-<p>Vous avez reçu un lien vers ce site ? Tapez le mot de passe, puis touchez « Enregistrer et vérifier ».</p>
+<h3>On vous a donné un mot de passe ?</h3>
+<p>Ouvrez le lien reçu avec lui, tapez le mot de passe, puis touchez le bouton.</p>
 <label class="large">Mot de passe <input id="mot" type="password" autocomplete="off"></label>
 <button id="verifier" type="button">Enregistrer et vérifier</button>
 <p id="verdict" role="status"></p>
-<details id="moi"><summary>Utiliser son propre compte MinerU</summary>
+<h3 class="autre">On ne vous a pas donné de mot de passe ?</h3>
+<p><b>Pas envie de créer un compte MinerU ?</b> Écrivez-moi à <a href="mailto:oufkirmaissa@gmail.com">oufkirmaissa@gmail.com</a> : je vous enverrai le lien et le mot de passe.</p>
+<p><b>Sinon,</b> utilisez votre propre clé MinerU, gratuite. Ces étapes se font une seule fois.</p>
 <ol>
 <li>Créez un compte gratuit sur <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>, puis créez un <b>Worker</b> (« Hello World »).</li>
 <li><button id="copier" type="button">Copier le programme du relais</button><br>Dans Cloudflare, ouvrez <b>Edit code</b>, effacez tout, collez, puis touchez <b>Deploy</b>.</li>
@@ -176,10 +180,9 @@ Vapeur &amp; 100 °C et plus
 <label class="large">Adresse du relais <input id="relais" type="url" autocapitalize="off" autocorrect="off" placeholder="https://….workers.dev"></label></li>
 <li>Créez une clé dans <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener">votre compte MinerU</a>, puis cachez-la dans Cloudflare : dans votre Worker, <b>Settings</b>, <b>Variables and Secrets</b>, <b>Add</b>, type <b>Secret</b>, nom <code>CLE_MINERU</code>, collez la clé, puis <b>Deploy</b>.</li>
 </ol>
-<label class="large">Clé MinerU (ou rangez-la dans Cloudflare, comme ci-dessus) <input id="cle" type="password" autocomplete="off"></label>
-<p>Une fois l’adresse collée, touchez « Enregistrer et vérifier », plus haut.</p>
+<label class="large">Clé MinerU (laissez vide si vous l’avez rangée dans Cloudflare) <input id="cle" type="password" autocomplete="off"></label>
+<button id="verifier2" type="button">Enregistrer et vérifier</button>
 <button id="lien" type="button" hidden>Copier le lien sans réglages</button>
-</details>
 </details>
 </section>
 
@@ -248,7 +251,7 @@ Vapeur &amp; 100 °C et plus
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 19</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 21</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
 <div class="barre-outils"><select id="quel" aria-label="Cours affiché"></select><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
@@ -350,6 +353,7 @@ $('verifier').onclick = async () => {
   } catch (e) { dire('❌ ' + e.message); }
 };
 
+$('verifier2').onclick = () => { $('verifier').click(); $('verdict').scrollIntoView({ block: 'center' }); };
 $('lien').onclick = async () => {
   const l = location.origin + location.pathname + '#relais=' + $('relais').value.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   try { await navigator.clipboard.writeText(l); $('lien').textContent = 'Lien copié !'; } catch { $('verdict').textContent = l; }
