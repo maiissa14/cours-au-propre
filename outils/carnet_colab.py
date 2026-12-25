@@ -1,6 +1,6 @@
 import json,sys
 dest=sys.argv[1]
-B='https://raw.githubusercontent.com/maiissa14/images-vers-markdown/main/colab/convertir.py'
+B='https://raw.githubusercontent.com/maiissa14/cours-au-propre/main/colab/convertir.py'
 c1=f'''#@title ▶ 1. Préparer (une fois par séance, environ 3 minutes) {{ display-mode: "form" }}
 #@markdown Appuyez sur ▶ à gauche et attendez « ✅ Prêt ». Les messages rouges pendant l'installation ne sont pas graves.
 !pip install -q -U transformers accelerate onnxruntime pypdfium2

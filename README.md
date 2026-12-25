@@ -3,7 +3,7 @@
 Un site qui transforme des cours (PDF, scans, photos, notes à la main) en texte réutilisable : Markdown, Word,
 LaTeX ou PDF, avec les formules, les tableaux et les figures. Il est pensé pour un **iPad**, sans ordinateur.
 
-### [Essayer le site](https://maiissa14.github.io/images-vers-markdown/mineru.html)
+### [Essayer le site](https://maiissa14.github.io/cours-au-propre/mineru.html)
 
 > **Pour convertir un fichier, il faut un mot de passe.** Si vous ne souhaitez pas créer de compte MinerU,
 > écrivez-moi à [oufkirmaissa@gmail.com](mailto:oufkirmaissa@gmail.com) : je vous enverrai le lien et le mot de passe.
@@ -48,7 +48,7 @@ Je suis partie d’un exemple, [extractfromimg.com](https://extractfromimg.com) 
 N’ayant pas d’ordinateur, j’ai voulu faire tourner le modèle [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR)
 dans le navigateur de la tablette. Les fichiers ne quittent pas l’appareil.
 
-**[Voir cette première version](https://maiissa14.github.io/images-vers-markdown/)**
+**[Voir cette première version](https://maiissa14.github.io/cours-au-propre/)**
 
 <img src="docs/version-ipad.jpg" alt="La première version, qui calcule sur l’iPad" width="520">
 
@@ -67,7 +67,7 @@ Cela a fini par aller au bout, mais beaucoup trop lentement pour 300 pages.
 ### 3. Google Colab
 
 Le même modèle, sur une carte graphique prêtée par Google
-([carnet Colab](https://colab.research.google.com/github/maiissa14/images-vers-markdown/blob/main/colab/convertir.ipynb)).
+([carnet Colab](https://colab.research.google.com/github/maiissa14/cours-au-propre/blob/main/colab/convertir.ipynb)).
 Environ **dix fois plus rapide**. Mais l’écran plein de code est déroutant, et le temps gratuit est limité.
 
 ### 4. Changer d’OCR
