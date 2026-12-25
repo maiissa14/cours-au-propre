@@ -3,7 +3,8 @@
 Un site qui transforme des cours (PDF, scans, photos, notes à la main) en texte réutilisable : Markdown, Word,
 LaTeX ou PDF, avec les formules, les tableaux et les figures. Il est pensé pour un **iPad**, sans ordinateur.
 
-### [Essayer le site](https://maiissa14.github.io/images-vers-markdown/mineru.html)
+### [Essayer le site](https://maiissa14.github.io/images-vers-markdown/mineru.html) 
+mot de passe : maissa
 
 ![Page d’accueil du site](docs/accueil.jpg)
 
