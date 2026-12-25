@@ -119,7 +119,7 @@ export function lireListe(zip) {
 export const numeros = (liste, voulues) => numeroter(liste.map(b => b.page_idx ?? 0), voulues);
 
 // zip : contenu ouvert ; renvoie { texte, figures, pages }
-export function mettreEnForme(zip, { cle, nom, voulues, total, entetes }, blocs = lireListe(zip)) {
+export function mettreEnForme(zip, { cle, nom, voulues, total, entetes, decalage = 0 }, blocs = lireListe(zip)) {
   const entete = `<!-- ${cle} : ${nom.replace(/--+/g, '-')} -->\n`;
   const fichiers = Object.keys(zip);
   if (!blocs) {
@@ -128,8 +128,8 @@ export function mettreEnForme(zip, { cle, nom, voulues, total, entetes }, blocs 
     return { texte: entete + propre(decoder(zip[md])), figures: [], pages: 0, sansPages: true };
   }
   const figures = [], pages = new Map(), compte = {};
-  const page = numeros(blocs, voulues);
-  for (const n of voulues || Array.from({ length: total || 0 }, (_, i) => i + 1)) pages.set(n, []);
+  const dans = numeros(blocs, voulues), page = i => dans(i) + decalage; // « décalage » : pages des fichiers précédents du même cours
+  for (const n of voulues || Array.from({ length: total || 0 }, (_, i) => i + 1)) pages.set(n + decalage, []);
   const image = (b, n, legende) => {
     const f = b.img_path && fichiers.find(x => x === b.img_path || x.endsWith('/' + b.img_path.split('/').pop()) || x === b.img_path.split('/').pop());
     if (!f) return '';

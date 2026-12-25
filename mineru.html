@@ -45,13 +45,21 @@ a{color:var(--bleu)}
 h3{font-size:21px;margin:22px 0 4px}
 .aide{margin:4px 0 0;color:var(--doux);font-size:16px}
 #autres{display:contents}
+fieldset{margin:16px 0 0;border:2px solid var(--encre);border-radius:14px;padding:10px 18px;background:var(--papier)}
+legend{font-weight:700;padding-inline:6px}fieldset label{display:block;padding-block:8px}
+input[type=radio]{width:22px;height:22px;accent-color:var(--bleu);vertical-align:-5px;margin:0 8px 0 0}
+#ordre{list-style:decimal;padding-left:1.6em;margin:6px 0}
+#ordre li{margin:8px 0}#ordre div{display:inline-flex;width:100%;vertical-align:middle;gap:10px;align-items:center}
+#ordre img{width:44px;height:56px;object-fit:cover;border:1px solid var(--trait);border-radius:4px;flex:none}
+#ordre span{flex:1;overflow-wrap:anywhere}#ordre button{min-height:44px;min-width:44px;padding:4px;flex:none}
+.gros{font-size:20px;min-height:60px;padding-inline:32px}
+#telecharger .boutons{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 .options input#pages{width:9em;margin-left:8px}
 #etat{font-weight:600;min-height:1.5em;margin-block:16px 8px}
 #barre{height:14px;border-radius:7px;overflow:hidden;background:var(--trait)}
 #barre div{height:100%;width:0;border-radius:7px;background:var(--marge);transition:width .6s}
-#telecharger{display:flex;flex-wrap:wrap;gap:10px;margin-block:18px}
+#telecharger{margin-block:18px}#telecharger>details{margin-top:14px}
 textarea{width:100%;height:46vh;padding:16px;font:15px/1.6 var(--machine);display:block}
-textarea:placeholder-shown{height:120px}
 .savoir{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:26px 40px}
 .savoir h3{font-size:18px;margin:0 0 4px}
 .savoir p{margin:0;color:var(--doux)}
@@ -85,6 +93,7 @@ code{overflow-wrap:anywhere}
 #page table{border-collapse:collapse;max-width:100%}#page td,#page th{border:1px solid #000;padding:4px 8px}
 #page p,#page li,#page table{overflow-x:auto;overflow-y:hidden}#page table{display:block;width:fit-content}#page pre{white-space:pre-wrap}#page .katex-display{overflow-x:auto;overflow-y:hidden;padding-block:2px}
 @media print{#page p,#page li,#page table,#page .katex-display{overflow:visible}body>*:not(#apercu){display:none!important}body{background:#fff}#apercu{position:static;overflow:visible;background:#fff}.barre-outils{display:none}#page{box-shadow:none;margin:0;max-width:none;padding:0;font-size:12pt}#page img,#page table,#page .katex-display{break-inside:avoid}@page{margin:18mm}}
+.formats{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 8px}.formats span{border:2px solid var(--encre);border-radius:999px;padding:6px 18px;font-weight:700}.formats small{font-weight:400}
 small{color:var(--doux);font-size:16px}
 [hidden]{display:none!important}
 @media(max-width:720px){header{--l:26px}header p{font-size:18px}#go{width:100%}}
@@ -101,7 +110,7 @@ small{color:var(--doux);font-size:16px}
 
 <main>
 <section class="bande exemple"><div>
-<h2>De votre écriture au PDF</h2>
+<h2>De votre écriture au PDF ou Word</h2>
 <p class="sous">Ça marche avec les PDF, les photos et les notes écrites à la main. Voici un exemple.</p>
 <ol class="flux">
 <li><h3>1. Vous donnez une photo</h3><svg viewBox="0 0 320 350" role="img" aria-label="Photo d’une page écrite à la main sur les équations du second degré."><rect width="320" height="350" rx="8" fill="#a9825a"/><g transform="translate(14 14) rotate(-2.5 146 160)"><rect width="292" height="320" fill="#fdfcf7"/><path d="M0 70H300M0 100H300M0 130H300M0 160H300M0 190H300M0 220H300M0 250H300M0 280H300M0 310H300" stroke="#b9d2f3" transform="scale(.973 1)"/><path d="M36 0V320" stroke="#d6304f"/><g style="font-family:Manuscrit,cursive"><text x="48" y="44" font-size="29" fill="#d6304f">Équation du 2nd degré</text><text x="48" y="96" font-size="24" fill="#1d2b6b">On résout : x² − 5x + 6 = 0</text><text x="48" y="156" font-size="24" fill="#1d2b6b">Δ = 25 − 24 = 1</text><text x="48" y="186" font-size="24" fill="#1d2b6b">Δ &gt; 0, donc 2 solutions :</text><text x="70" y="236" font-size="26" fill="#1d2b6b">x₁ = 2</text><text x="180" y="236" font-size="26" fill="#1d2b6b">x₂ = 3</text><path d="M62 248q40 8 74 0M172 248q40 8 74 0" fill="none" stroke="#d6304f" stroke-width="2"/><text x="48" y="300" font-size="26" fill="#1c8a55">à retenir !</text></g></g><g transform="rotate(38 270 310)"><rect x="236" y="300" width="100" height="13" rx="3" fill="#2458c6"/><path d="M236 300l-18 6.5 18 6.5z" fill="#e8d3b0"/></g></svg></li>
@@ -114,9 +123,40 @@ On résout : <i>$x^2 - 5x + 6 = 0$</i>
 <b>\[</b> <i>x_1 = 2 \qquad x_2 = 3</i> <b>\]</b>
 
 à retenir !</pre></li>
-<li><h3>3. Vous obtenez un PDF propre</h3><div class="pdf"><p class="titre">Équation du 2nd degré</p><p>On résout : <math><msup><mi mathvariant="normal" class="it">x</mi><mn>2</mn></msup><mo>−</mo><mn>5</mn><mi mathvariant="normal" class="it">x</mi><mo>+</mo><mn>6</mn><mo>=</mo><mn>0</mn></math></p><p><math><mi>Δ</mi><mo>=</mo><mn>25</mn><mo>−</mo><mn>24</mn><mo>=</mo><mn>1</mn></math></p><p><math><mi>Δ</mi><mo>&gt;</mo><mn>0</mn></math>, donc 2 solutions :</p><p class="centre"><math><msub><mi mathvariant="normal" class="it">x</mi><mn>1</mn></msub><mo>=</mo><mn>2</mn><mspace width="2em"/><msub><mi mathvariant="normal" class="it">x</mi><mn>2</mn></msub><mo>=</mo><mn>3</mn></math></p><p>à retenir !</p></div></li>
+<li><h3>3. Vous obtenez un document propre</h3><div class="pdf"><p class="titre">Équation du 2nd degré</p><p>On résout : <math><msup><mi mathvariant="normal" class="it">x</mi><mn>2</mn></msup><mo>−</mo><mn>5</mn><mi mathvariant="normal" class="it">x</mi><mo>+</mo><mn>6</mn><mo>=</mo><mn>0</mn></math></p><p><math><mi>Δ</mi><mo>=</mo><mn>25</mn><mo>−</mo><mn>24</mn><mo>=</mo><mn>1</mn></math></p><p><math><mi>Δ</mi><mo>&gt;</mo><mn>0</mn></math>, donc 2 solutions :</p><p class="centre"><math><msub><mi mathvariant="normal" class="it">x</mi><mn>1</mn></msub><mo>=</mo><mn>2</mn><mspace width="2em"/><msub><mi mathvariant="normal" class="it">x</mi><mn>2</mn></msub><mo>=</mo><mn>3</mn></math></p><p>à retenir !</p></div></li>
 </ol>
+<p class="formats"><span>PDF</span><span>Word <small>à cocher avant de convertir</small></span></p>
 <p class="aide">L’écriture à la main est plus difficile à lire qu’un texte imprimé : photographiez bien à plat, à la lumière, et relisez le résultat.</p>
+</div></section>
+
+<section class="bande exemple"><div>
+<h2>De votre PDF ou image au Markdown, au LaTeX…</h2>
+<p class="sous">Pour réutiliser un cours ailleurs, par exemple dans des notes ou avec une intelligence artificielle. Voici un exemple.</p>
+<ol class="flux">
+<li><h3>1. Vous donnez un PDF ou une image</h3><svg viewBox="0 0 320 350" role="img" aria-label="Une page de PDF avec un titre, du texte et un tableau."><rect width="320" height="350" rx="8" fill="#e8e8ec"/><rect x="34" y="16" width="252" height="318" fill="#fff" stroke="#0002"/><g fill="#111" style="font-family:var(--titre)"><text x="54" y="58" font-size="21" font-weight="700" fill="#2458c6">Les états de l’eau</text><text x="54" y="92" font-size="13">L’eau existe sous trois états,</text><text x="54" y="110" font-size="13">selon sa température.</text><g fill="none" stroke="#111"><path d="M54 132h212v108H54zM54 159h212M54 186h212M54 213h212M160 132v108"/></g><g font-size="13"><text x="62" y="150" font-weight="700">État</text><text x="168" y="150" font-weight="700">Température</text><text x="62" y="177">Glace</text><text x="168" y="177">sous 0 °C</text><text x="62" y="204">Liquide</text><text x="168" y="204">0 à 100 °C</text><text x="62" y="231">Vapeur</text><text x="168" y="231">100 °C et plus</text></g><text x="54" y="270" font-size="13">Masse volumique :</text><text x="160" y="298" font-size="15" text-anchor="middle" font-style="italic">ρ = m / V</text></g><rect x="212" y="300" width="62" height="24" rx="4" fill="#d6304f"/><text x="243" y="317" font-size="13" fill="#fff" text-anchor="middle" font-weight="700">PDF</text></svg></li>
+<li><h3>2. En Markdown (.md)</h3><pre class="latex"><b>##</b> Les états de l’eau
+L’eau existe sous trois états,
+selon sa température.
+
+<b>|</b> État    <b>|</b> Température <b>|</b>
+<b>|</b>---------<b>|</b>-------------<b>|</b>
+<b>|</b> Glace   <b>|</b> sous 0 °C   <b>|</b>
+<b>|</b> Liquide <b>|</b> 0 à 100 °C  <b>|</b>
+
+Masse volumique :
+<i>$$\rho = \frac{m}{V}$$</i></pre></li>
+<li><h3>3. Ou en LaTeX (.tex)</h3><pre class="latex"><b>\section</b>{Les états de l’eau}
+L’eau existe sous trois états,
+selon sa température.
+
+<b>\begin</b>{tabular}{|c|c|}
+État &amp; Température \\
+Glace &amp; sous 0 °C \\
+Liquide &amp; 0 à 100 °C
+<b>\end</b>{tabular}
+
+<i>$$\rho = \frac{m}{V}$$</i></pre></li>
+</ol>
 </div></section>
 
 <section class="bande premiere"><details id="reglages">
@@ -143,6 +183,10 @@ On résout : <i>$x^2 - 5x + 6 = 0$</i>
 <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h17l9 9v29H12z"/><path d="M29 5v9h9M25 35V22M19 27l6-6 6 6"/></svg>
 <strong id="choix">Choisir des PDF ou des photos</strong><span id="detail">Plusieurs fichiers à la fois, c’est possible</span>
 <input type="file" id="fichiers" accept="application/pdf,image/*" multiple></label>
+<fieldset id="groupe" hidden><legend>Ces fichiers sont…</legend>
+<label><input type="radio" name="groupe" value="un"> <b>un seul cours</b>, les pages se suivent</label>
+<label><input type="radio" name="groupe" value="plusieurs"> <b>plusieurs cours</b>, un résultat par fichier</label>
+<ol id="ordre" hidden></ol></fieldset>
 <h3>Options</h3>
 <div class="options">
 <div><label for="pages">Pages à lire</label> <input id="pages" placeholder="toutes">
@@ -160,11 +204,16 @@ On résout : <i>$x^2 - 5x + 6 = 0$</i>
 <button id="go" class="fort">Convertir</button>
 <p id="etat" role="status"></p>
 <div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
-<div id="telecharger" hidden><button id="dl" class="fort">Télécharger le texte (.md)</button>
-<button id="voir">Mise en page et PDF</button>
-<button id="zip" hidden>Avec les figures (.zip)</button>
-<button id="brut" hidden>Résultat brut de MinerU</button><span id="autres"></span></div>
-<textarea id="sortie" aria-label="Texte converti" placeholder="Le texte converti apparaît ici."></textarea>
+<div id="telecharger" hidden>
+<button id="pdf" class="fort gros">Télécharger le PDF</button>
+<p class="aide" id="pdf-aide">Vos pages, telles quelles. Vous pouvez y chercher et copier le texte.</p>
+<details id="plus"><summary>Autres formats</summary>
+<div class="boutons"><button id="dl">Texte (.md)</button>
+<button id="zip" hidden>Texte et figures (.zip)</button>
+<button id="voir">PDF recomposé, style LaTeX</button><span id="autres"></span></div>
+<textarea id="sortie" aria-label="Texte converti"></textarea>
+</details>
+</div>
 </div></section>
 
 <section class="bande"><div>
@@ -193,14 +242,14 @@ On résout : <i>$x^2 - 5x + 6 = 0$</i>
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 12</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 13</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
 <div class="barre-outils"><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
 <span>Dans la fenêtre d’impression, touchez l’icône de partage pour garder le PDF.</span></div>
 <article id="page"></article></section>
 <script type="module">
-import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=7';
+import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=13';
 import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
 import { creerZip } from './zip.js?v=25';
 import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
@@ -210,7 +259,7 @@ const etat = t => { $('etat').textContent = t; };
 const lire = (c, d) => { try { return JSON.parse(localStorage.getItem('mineru-' + c)) ?? d; } catch { return d; } };
 const garder = (c, v) => { try { v == null ? localStorage.removeItem('mineru-' + c) : localStorage.setItem('mineru-' + c, JSON.stringify(v)); } catch {} };
 const avancer = p => { $('barre').hidden = p == null; $('barre').firstElementChild.style.width = Math.round(100 * (p || 0)) + '%'; $('barre').setAttribute('aria-valuenow', Math.round(100 * (p || 0))); };
-let figures = [], bruts = [], autres = [];
+let figures = [], autres = [], sources = [], choisis = [];
 const FORMATS = { docx: 'Word', html: 'Page web', latex: 'LaTeX' };
 
 // Un lien « #relais=… » règle le site tout seul. La clé et le mot de passe déjà gardés ne partent jamais vers un autre relais.
@@ -271,8 +320,43 @@ $('lien').onclick = async () => {
 };
 
 // Le cadre montre ce qui est choisi, et accepte aussi un fichier déposé.
+const radios = [...document.querySelectorAll('input[name=groupe]')];
+const groupe = () => radios.find(r => r.checked)?.value;
+let vignettes = [];
+function classer() {
+  vignettes.forEach(URL.revokeObjectURL);
+  vignettes = [];
+  $('ordre').hidden = groupe() !== 'un';
+  $('ordre').replaceChildren(...($('ordre').hidden ? [] : choisis.map((f, i) => {
+    const li = document.createElement('li'), ligne = document.createElement('div'), nom = document.createElement('span');
+    if (f.type.startsWith('image/')) {
+      const img = document.createElement('img');
+      vignettes.push(img.src = URL.createObjectURL(f));
+      img.alt = '';
+      ligne.append(img);
+    }
+    nom.textContent = f.name;
+    ligne.append(nom);
+    for (const [signe, pas, dire] of [['↑', -1, 'Monter'], ['↓', 1, 'Descendre']]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = signe;
+      b.ariaLabel = `${dire} ${f.name}`;
+      b.disabled = !choisis[i + pas];
+      b.onclick = () => { [choisis[i], choisis[i + pas]] = [choisis[i + pas], choisis[i]]; classer(); };
+      ligne.append(b);
+    }
+    li.append(ligne);
+    return li;
+  })));
+}
+for (const r of radios) r.onchange = classer;
 const choisir = () => {
   const f = [...$('fichiers').files];
+  choisis = f.sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
+  $('groupe').hidden = choisis.length < 2;
+  radios.forEach(r => { r.checked = false; });
+  classer();
   $('choix').textContent = !f.length ? 'Choisir des PDF ou des photos' : f.length === 1 ? f[0].name : `${f.length} fichiers choisis`;
   $('detail').textContent = !f.length ? 'Plusieurs fichiers à la fois, c’est possible' : 'Touchez pour changer';
 };
@@ -288,7 +372,9 @@ function montrer(texte) {
   $('sortie').value = texte;
   $('telecharger').hidden = !texte;
   $('zip').hidden = !figures.length;
-  $('brut').hidden = !bruts.length;
+  $('pdf').hidden = $('pdf-aide').hidden = !sources.length;
+  $('pdf').textContent = new Set(sources.map(x => x.cours)).size > 1 ? 'Télécharger les PDF (.zip)' : 'Télécharger le PDF';
+  if (!sources.length) $('plus').open = true; // après une actualisation, il ne reste que le texte
   $('autres').replaceChildren(...Object.entries(FORMATS).filter(([f]) => autres.some(a => a.format === f)).map(([f, titre]) => {
     const b = document.createElement('button'), l = autres.filter(a => a.format === f);
     b.textContent = `Télécharger en ${titre}`;
@@ -305,7 +391,7 @@ async function suivre(lot) {
     let fait = 0;
     const phrases = lot.docs.map((d, i) => {
       const x = l[i] || {}, p = x.extract_progress || {};
-      if (p.total_pages) d.total = d.voulues ? d.total : p.total_pages;
+      if (p.total_pages && !d.voulues && /\.pdf$/i.test(d.nom)) d.total = p.total_pages; // une photo reste une page
       if (x.state === 'done' || x.state === 'failed') fait += 1;
       else if (p.total_pages) fait += p.extracted_pages / p.total_pages;
       return x.state === 'done' ? `${d.cle} : fini` : x.state === 'failed' ? `${d.cle} : échec` : x.state === 'running' ? `${d.cle} : page ${p.extracted_pages || 0} sur ${p.total_pages || '…'}` : `${d.cle} : en attente chez MinerU`;
@@ -315,17 +401,18 @@ async function suivre(lot) {
   });
   const textes = [], rates = [];
   figures = [];
-  bruts = [];
   autres = [];
+  sources = [];
   const absents = new Set();
   let pages = 0, sansPages = false, oublis = 0;
   const nonVerifies = [];
+  let decalage = 0;
   for (const [i, d] of lot.docs.entries()) {
-    const x = resultats[i];
+    const x = resultats[i], avant = decalage, cours = lot.unSeul || d.cle;
+    if (lot.unSeul) decalage += d.total;
     if (x?.state !== 'done') { rates.push(`${d.nom} (${x?.err_msg || 'échec'})`); continue; }
     etat(`Téléchargement du résultat de ${d.cle}…`);
     const contenu = await s.resultat(x.full_zip_url);
-    bruts.push(...Object.entries(contenu).filter(([f]) => /content_list\.json$|\.md$/.test(f)).map(([f, o]) => ({ nom: `${d.cle}/${f.split('/').pop()}`, octets: o })));
     for (const f of lot.formats || []) {
       const motif = { docx: /\.docx$/i, html: /\.html?$/i, latex: /(\.tex|latex[^/]*\.zip|tex\.zip)$/i }[f];
       const trouves = Object.keys(contenu).filter(n => motif.test(n));
@@ -333,14 +420,16 @@ async function suivre(lot) {
       for (const [k, n] of trouves.entries()) autres.push({ format: f, nom: `${d.cle}${k ? '-' + (k + 1) : ''}.${n.split('.').pop().toLowerCase()}`, octets: contenu[n] });
     }
     const liste = lireListe(contenu) || undefined;
+    const garde = await fichierGarde(i), estPdf = /\.pdf$/i.test(d.nom) || garde?.type === 'application/pdf';
+    if (garde) sources.push({ cours, fichier: garde, estPdf, voulues: d.voulues, blocs: liste || [], numero: liste ? numeros(liste, d.voulues) : n => n + 1 });
     if (liste) try {
-      const f = await fichierGarde(i);
+      const f = garde;
       if (!f) throw new Error('fichier absent');
-      oublis += await completer(contenu, liste, numeros(liste, d.voulues), f, d.nom + f.size, /\.pdf$/i.test(d.nom) || f.type === 'application/pdf',
+      oublis += await completer(contenu, liste, numeros(liste, d.voulues), f, d.nom + f.size, estPdf,
         (a, b) => etat(`Recherche de passages oubliés dans ${d.cle} : page ${a} sur ${b}`));
     } catch { nonVerifies.push(d.cle); }
-    const r = mettreEnForme(contenu, { ...d, entetes: lot.entetes }, liste);
-    textes.push(r.texte);
+    const r = mettreEnForme(contenu, { ...d, cle: cours, nom: lot.unSeul || d.nom, decalage: lot.unSeul ? avant : 0, entetes: lot.entetes }, liste);
+    textes.push(lot.unSeul && textes.length ? r.texte.slice(r.texte.indexOf('\n') + 1) : r.texte);
     figures.push(...r.figures);
     pages += r.pages;
     sansPages ||= r.sansPages;
@@ -353,10 +442,9 @@ async function suivre(lot) {
   montrer(t);
   avancer(null);
   const min = (Date.now() - lot.debut) / 60000;
-  etat((textes.length ? `Terminé : ${pages} page(s) en ${min < 1.5 ? Math.round(min * 60) + ' s' : Math.round(min) + ' min'}. ${figures.length} image(s).${figures.length ? ' Prenez le .zip pour les avoir, avant de fermer la page.' : ''}` : 'Rien n’a pu être converti.') +
+  etat((textes.length ? `✅ Terminé : ${pages} page(s) en ${min < 1.5 ? Math.round(min * 60) + ' s' : Math.round(min) + ' min'}. Téléchargez avant de fermer la page.` : 'Rien n’a pu être converti.') +
     (oublis ? ` ${oublis} passage(s) oublié(s) par MinerU ajouté(s) en photo, à recopier.` : '') + (nonVerifies.length ? ` Oublis non vérifiés pour ${nonVerifies.join(', ')}.` : '') +
     (absents.size ? ` MinerU n’a pas fourni : ${[...absents].join(', ')}.` : '') +
-    (autres.length ? ' Téléchargez les autres formats avant de fermer la page.' : '') +
     (sansPages ? ' MinerU n’a pas donné les numéros de page.' : '') + (rates.length ? ` Échec : ${rates.join(' ; ')}.` : ''));
 }
 
@@ -381,9 +469,10 @@ function nommer(nom, docs) {
 
 $('go').onclick = () => lancer(async () => {
   service();
-  const choisis = [...$('fichiers').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })), demande = $('pages').value.trim();
+  const demande = $('pages').value.trim(), choix = choisis.length > 1 ? groupe() : 'plusieurs';
   if (!choisis.length) throw new Error('choisissez d’abord un PDF ou des images.');
   if (demande && choisis.length > 1) throw new Error('« Pages à lire » ne marche qu’avec un seul PDF à la fois.');
+  if (!choix) { $('groupe').scrollIntoView({ block: 'center' }); throw new Error('Dites d’abord si c’est un seul cours ou plusieurs.'); }
   if ($('sortie').value && !confirm('Commencer une nouvelle conversion ? Le texte affiché sera remplacé.')) return;
   const docs = [];
   for (const f of choisis) {
@@ -401,7 +490,7 @@ $('go').onclick = () => lancer(async () => {
   avancer(0.02);
   const formats = Object.keys(FORMATS).filter(f => $('f-' + f).checked);
   const debut = Date.now(), id = await service().envoyer(docs.map(d => ({ nom: d.nom, fichier: d.fichier, pages: d.voulues?.join(',') || '' })), etat, formats);
-  const lot = { id, debut, formats, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
+  const lot = { id, debut, formats, unSeul: choix === 'un' && docs[0].cle, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
   garder('lot', lot);
   await garderFichiers(docs.map(d => d.fichier));
   await suivre(lot);
@@ -437,7 +526,20 @@ $('voir').onclick = async () => {
 $('fermer').onclick = () => { $('apercu').hidden = true; document.body.style.overflow = ''; };
 $('imprimer').onclick = () => window.print();
 
-$('brut').onclick = () => enregistrer(creerZip(bruts), 'mineru-brut.zip');
+$('pdf').onclick = async () => {
+  const bouton = $('pdf'), titre = bouton.textContent;
+  bouton.disabled = true;
+  bouton.textContent = 'Préparation du PDF…';
+  try {
+    const { pdfIdentique } = await import('./copie.js?v=13');
+    const l = [];
+    for (const cours of new Set(sources.map(x => x.cours))) l.push({ nom: cours + '.pdf', octets: await pdfIdentique(sources.filter(x => x.cours === cours)) });
+    if (l.length === 1) enregistrer(new Blob([l[0].octets], { type: 'application/pdf' }), l[0].nom);
+    else enregistrer(creerZip(l), 'cours-pdf.zip');
+  } catch (e) { etat('Erreur : ' + e.message); }
+  bouton.disabled = false;
+  bouton.textContent = titre;
+};
 
 // Une conversion commencée avant de fermer la page continue chez MinerU : on la récupère.
 if (lire('lot', null)) lancer(() => { etat('Reprise de la conversion en cours…'); return suivre(lire('lot', null)); });
