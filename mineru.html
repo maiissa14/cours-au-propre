@@ -182,7 +182,7 @@ Vapeur &amp; 100 °C et plus
 </ol>
 <label class="large">Clé MinerU (laissez vide si vous l’avez rangée dans Cloudflare) <input id="cle" type="password" autocomplete="off"></label>
 <button id="verifier2" type="button">Enregistrer et vérifier</button>
-<button id="lien" type="button" hidden>Copier le lien sans réglages</button>
+<button id="lien" type="button" hidden>Copier le lien à envoyer à mes amis</button>
 </details>
 </section>
 
@@ -251,7 +251,7 @@ Vapeur &amp; 100 °C et plus
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 21</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 22</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
 <div class="barre-outils"><select id="quel" aria-label="Cours affiché"></select><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
@@ -275,7 +275,7 @@ const FORMATS = { docx: 'Word', html: 'Page web', latex: 'LaTeX' };
 const recu = /^#relais=([a-z0-9-]+(?:\.[a-z0-9-]+)*\.workers\.dev)$/i.exec(location.hash)?.[1];
 if (recu) {
   const adresse = 'https://' + recu.toLowerCase();
-  if (lire('relais', '') !== adresse) { garder('cle', null); garder('mot', null); garder('lot', null); garder('cachee', true); garder('relais', adresse); }
+  if (lire('relais', '') !== adresse) { garder('cle', null); garder('mot', null); garder('lot', null); garder('cachee', true); garder('relais', adresse); garder('invite', adresse); }
   history.replaceState(null, '', location.pathname);
 }
 $('relais').value = lire('relais', '');
@@ -284,7 +284,8 @@ $('cle').value = lire('cle', '');
 $('entetes').checked = lire('entetes', false);
 $('entetes').onchange = () => garder('entetes', $('entetes').checked);
 $('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', false)) || (!!recu && !lire('mot', ''));
-$('lien').hidden = !lire('cachee', false);
+const invite = () => lire('invite', '') === $('relais').value;
+$('lien').hidden = !lire('cachee', false) || invite();
 const coche = f => $('f-' + f).checked;
 for (const f of ['pdf', 'propre', 'md', 'docx', 'latex', 'html']) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => { garder('f-' + f, coche(f)); majBouton(); }; }
 // Un bouton par format coché ; pour le PDF au propre, un par cours (chaque impression donne un fichier).
@@ -342,7 +343,7 @@ $('verifier').onclick = async () => {
     if (!/"relais"\s*:\s*"pret"/.test(t)) throw new Error('Cette adresse répond, mais ce n’est pas le relais. Avez-vous bien collé le programme, puis touché « Deploy » ?');
     const info = JSON.parse(t);
     garder('cachee', !!info.cle);
-    $('lien').hidden = !info.cle;
+    $('lien').hidden = !info.cle || invite();
     if (!info.cle && !$('cle').value.trim()) throw new Error('cle' in info ? 'Le relais ne trouve pas la clé. Dans Cloudflare, le secret doit s’appeler exactement CLE_MINERU, et il faut toucher « Deploy » après l’avoir ajouté.' : 'C’est l’ancien programme du relais : recopiez le nouveau, puis touchez « Deploy ».');
     if (info.motdepasse && !$('mot').value.trim()) throw new Error('Ce relais demande un mot de passe.');
     try { await s.json('/suivi/00000000-0000-0000-0000-000000000000', { headers: s.tete }); } catch (e) { if (/Clé|clé|Mot de passe/.test(e.message) || /^Relais|^Le relais/.test(e.message)) throw e; }
