@@ -54,7 +54,7 @@ input[type=radio]{width:22px;height:22px;accent-color:var(--bleu);vertical-align
 #ordre img{width:44px;height:56px;object-fit:cover;border:1px solid var(--trait);border-radius:4px;flex:none}
 #ordre span{flex:1;overflow-wrap:anywhere}#ordre button{min-height:44px;min-width:44px;padding:4px;flex:none}
 .gros{font-size:20px;min-height:60px;padding-inline:32px}
-#telecharger .boutons{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+#telecharger .boutons{display:flex;flex-wrap:wrap;gap:12px;align-items:center}#telecharger .boutons p{margin:0;font-weight:600}
 .options input#pages{width:9em;margin-left:8px}
 #etat{font-weight:600;min-height:1.5em;margin-block:16px 8px}
 #barre{height:14px;border-radius:7px;overflow:hidden;background:var(--trait)}
@@ -212,10 +212,8 @@ Vapeur &amp; 100 °C et plus
 <p id="etat" role="status"></p>
 <div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
 <div id="telecharger" hidden>
-<button id="tout" class="fort gros">Télécharger</button>
-<details id="plus"><summary>Voir le texte et les figures</summary>
-<div class="boutons"><button id="zip" hidden>Texte et figures (.zip)</button>
-</div>
+<div id="boutons" class="boutons"></div>
+<details id="plus"><summary>Voir le texte</summary>
 <textarea id="sortie" aria-label="Texte converti"></textarea>
 </details>
 </div>
@@ -247,7 +245,7 @@ Vapeur &amp; 100 °C et plus
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 16</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 17</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
 <div class="barre-outils"><select id="quel" aria-label="Cours affiché"></select><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
@@ -283,11 +281,34 @@ $('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', 
 $('lien').hidden = !lire('cachee', false);
 const coche = f => $('f-' + f).checked;
 for (const f of ['pdf', 'propre', 'md', 'docx', 'latex', 'html']) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => { garder('f-' + f, coche(f)); majBouton(); }; }
+// Un bouton par format coché ; pour le PDF au propre, un par cours (chaque impression donne un fichier).
 function majBouton() {
-  const l = [['pdf', 'PDF comme l’original'], ['md', 'Markdown'], ['docx', 'Word'], ['latex', 'LaTeX'], ['html', 'page web'], ['propre', 'PDF au propre']]
-    .filter(([f]) => coche(f) && (f === 'pdf' ? sources.length : f === 'md' || f === 'propre' || autres.some(a => a.format === f))).map(x => x[1]);
-  $('tout').textContent = l.length ? `Télécharger : ${l.join(', ')}` : 'Cochez un format ci-dessus';
-  $('tout').disabled = !l.length;
+  const liste = [];
+  const ajouter = (texte, action) => {
+    const b = document.createElement('button');
+    b.className = 'fort gros';
+    b.textContent = texte;
+    b.onclick = async () => {
+      b.disabled = true;
+      b.textContent = 'Préparation…';
+      try { await action(); } catch (e) { etat('Erreur : ' + e.message); }
+      b.textContent = texte;
+      b.disabled = false;
+    };
+    liste.push(b);
+  };
+  if (coche('pdf') && sources.length) ajouter('Télécharger le PDF comme l’original', pdfOriginal);
+  if (coche('md')) ajouter('Télécharger le Markdown', markdown);
+  for (const [f, nom] of [['docx', 'Word'], ['latex', 'LaTeX'], ['html', 'la page web']]) {
+    const fichiers = autres.filter(a => a.format === f);
+    if (coche(f) && fichiers.length) ajouter(`Télécharger ${f === 'html' ? nom : 'le ' + nom}`, () => livrer(fichiers, nom === 'la page web' ? 'pages-web' : nom.toLowerCase()));
+  }
+  if (coche('propre')) {
+    const cours = documents($('sortie').value);
+    cours.forEach((d, i) => ajouter('Enregistrer le PDF au propre' + (cours.length > 1 ? ` : ${d.cle}` : ''), () => ouvrirPropre(i)));
+  }
+  if (!liste.length) liste.push(Object.assign(document.createElement('p'), { textContent: 'Cochez un format ci-dessus.' }));
+  $('boutons').replaceChildren(...liste);
 }
 for (const c of ['relais', 'cle', 'mot']) $(c).onchange = () => garder(c, $(c).value.trim());
 
@@ -383,7 +404,6 @@ choisir();
 function montrer(texte) {
   $('sortie').value = texte;
   $('telecharger').hidden = !texte;
-  $('zip').hidden = !figures.length;
   if (!sources.length) $('plus').open = true; // après une actualisation, il ne reste que le texte
   majBouton();
 }
@@ -520,8 +540,6 @@ function enregistrer(blob, nom) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const octets = t => new TextEncoder().encode(t);
-$('zip').onclick = () => enregistrer(creerZip([...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(d.texte) })), ...figures]), 'texte-et-figures.zip');
-
 // PDF au propre : un cours à la fois, car chaque impression donne un fichier.
 let propres = [], titrePage = document.title;
 async function montrerPropre(i) {
@@ -529,12 +547,13 @@ async function montrerPropre(i) {
   await rendre(propres[i].texte, figures, $('page'));
   $('apercu').scrollTop = 0;
 }
-async function ouvrirPropre() {
+async function ouvrirPropre(i) {
   propres = documents($('sortie').value);
   $('quel').replaceChildren(...propres.map((d, i) => new Option(`${i + 1}. ${d.cle}`, i)));
   $('quel').hidden = propres.length < 2;
-  $('consigne').textContent = (propres.length > 1 ? `${propres.length} cours : choisissez chacun et enregistrez-le. ` : '') + 'Dans la fenêtre d’impression, touchez l’icône de partage pour garder le PDF.';
-  await montrerPropre(0);
+  $('quel').value = i;
+  $('consigne').textContent = 'Dans la fenêtre d’impression, touchez l’icône de partage pour garder le PDF.';
+  await montrerPropre(i);
   $('apercu').hidden = false;
   document.body.style.overflow = 'hidden';
 }
@@ -544,26 +563,31 @@ $('fermer').onclick = () => { $('apercu').hidden = true; document.body.style.ove
 // Le titre de la page devient le nom du fichier PDF.
 $('imprimer').onclick = () => { document.title = propres[+$('quel').value || 0]?.cle || titrePage; window.print(); };
 
-// Un seul bouton : tout ce qui est coché, dans un .zip s'il y a plusieurs fichiers.
-$('tout').onclick = async () => {
-  const bouton = $('tout'), titre = bouton.textContent;
-  bouton.disabled = true;
-  bouton.textContent = 'Préparation…';
-  try {
-    const l = [];
-    if (coche('pdf') && sources.length) {
-      const { pdfIdentique } = await import('./copie.js?v=15');
-      for (const cours of new Set(sources.map(x => x.cours))) l.push({ nom: cours + '.pdf', octets: await pdfIdentique(sources.filter(x => x.cours === cours)) });
-    }
-    if (coche('md')) l.push(...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(pourCours(d.texte)) })));
-    l.push(...autres.filter(a => coche(a.format)));
-    if (l.length === 1) enregistrer(new Blob([l[0].octets], { type: l[0].nom.endsWith('.pdf') ? 'application/pdf' : '' }), l[0].nom);
-    else if (l.length) enregistrer(creerZip(l), 'cours.zip');
-    if (coche('propre')) await ouvrirPropre();
-  } catch (e) { etat('Erreur : ' + e.message); }
-  bouton.textContent = titre;
-  bouton.disabled = false;
-};
+// Un seul fichier : il arrive tel quel. Plusieurs : dans un .zip.
+function livrer(fichiers, nomZip) {
+  if (fichiers.length > 1) return enregistrer(creerZip(fichiers), nomZip + '.zip');
+  const [f] = fichiers;
+  enregistrer(new Blob([f.octets], { type: f.nom.endsWith('.pdf') ? 'application/pdf' : '' }), f.nom);
+}
+async function pdfOriginal() {
+  const { pdfIdentique } = await import('./copie.js?v=15');
+  const l = [];
+  for (const cours of new Set(sources.map(x => x.cours))) l.push({ nom: cours + '.pdf', octets: await pdfIdentique(sources.filter(x => x.cours === cours)) });
+  livrer(l, 'pdf');
+}
+// Un cours avec des figures : un dossier qui contient le .md et ses images, pour qu'elles s'affichent.
+function markdown() {
+  const cours = documents($('sortie').value), l = [];
+  for (const d of cours) {
+    const images = figures.filter(f => d.texte.includes(`](${f.nom})`));
+    const toutes = images.length === new Set([...d.texte.matchAll(/!\[[^\]]*\]\((figures\/[^)]+)\)/g)].map(m => m[1])).size;
+    // Après une actualisation, les images ne sont plus là : on le note à leur place plutôt qu'un lien cassé.
+    const md = { nom: d.cle + '.md', octets: octets(toutes ? d.texte : pourCours(d.texte)) };
+    if (toutes && images.length) l.push({ nom: `${d.cle}/${md.nom}`, octets: md.octets }, ...images.map(f => ({ nom: `${d.cle}/${f.nom}`, octets: f.octets })));
+    else l.push(md);
+  }
+  livrer(l, cours.length > 1 ? 'markdown' : cours[0].cle);
+}
 
 // Une conversion commencée avant de fermer la page continue chez MinerU : on la récupère.
 if (lire('lot', null)) lancer(() => { etat('Reprise de la conversion en cours…'); return suivre(lire('lot', null)); });
