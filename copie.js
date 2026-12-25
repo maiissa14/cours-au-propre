@@ -19,7 +19,7 @@ async function photo(doc, fichier) {
   image.close();
   const jpg = await new Promise((ok, echec) => c.toBlob(b => b ? ok(b) : echec(new Error('Photo illisible')), 'image/jpeg', 0.92));
   const incorpore = await doc.embedJpg(await jpg.arrayBuffer());
-  const page = doc.addPage([595, Math.round(595 * c.height / c.width)]);
+  const page = doc.addPage([842, Math.round(842 * c.height / c.width)]);
   page.drawImage(incorpore, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() });
   c.width = c.height = 0;
   return page;

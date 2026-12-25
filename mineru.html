@@ -25,7 +25,8 @@ header p{font-size:21px;line-height:var(--l);margin:var(--l) 0 0;max-width:32em}
 figure{margin:0;transform:rotate(-2deg)}figure:nth-child(2){transform:rotate(1.5deg) translateY(14px)}figure:nth-child(3){transform:rotate(-1deg)}
 .dessin svg{display:block;width:100%;height:auto;border-radius:3px;box-shadow:0 0 0 1px #0002,0 14px 30px #0003;font-family:var(--titre)}
 figcaption{margin-top:12px;text-align:center;font-weight:700;background:var(--papier);width:fit-content;margin-inline:auto;padding-inline:10px}
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
+select{min-height:46px;max-width:100%;border:1.5px solid var(--trait);border-radius:10px;background:var(--papier);padding:8px}
 button{min-height:48px;padding:10px 20px;border-radius:12px;border:1.5px solid var(--trait);background:var(--papier);font-weight:600;cursor:pointer}
 button.fort{background:var(--bleu);border-color:var(--bleu);color:var(--sur)}
 #go{font-size:20px;min-height:60px;padding-inline:40px;margin-top:16px}
@@ -197,9 +198,10 @@ Vapeur &amp; 100 °C et plus
 <p class="aide">Les titres répétés en haut et en bas de chaque page, et les numéros imprimés. Inutiles la plupart du temps.</p></div>
 </div>
 <h3>Que voulez-vous recevoir ?</h3>
-<p class="aide">Cochez un ou plusieurs formats.</p>
+<p class="aide">Cochez un ou plusieurs formats. Chaque cours donne son propre fichier dans chaque format.</p>
 <div class="options">
-<div><label><input type="checkbox" id="f-pdf">PDF</label><p class="aide">Vos pages, avec le même aspect, et le texte que l’on peut chercher et copier.</p></div>
+<div><label><input type="checkbox" id="f-pdf">PDF comme l’original</label><p class="aide">Vos pages à l’identique. L’écriture à la main reste à la main. Le texte peut être cherché et copié.</p></div>
+<div><label><input type="checkbox" id="f-propre">PDF au propre</label><p class="aide">Votre cours retapé à l’ordinateur, comme un livre. La mise en page change.</p></div>
 <div><label><input type="checkbox" id="f-md">Markdown (.md)</label><p class="aide">Un texte simple, avec les formules écrites en LaTeX.</p></div>
 <div><label><input type="checkbox" id="f-docx">Word (.docx)</label><p class="aide">Pour modifier dans Word, Pages ou Google Docs.</p></div>
 <div><label><input type="checkbox" id="f-latex">LaTeX (.tex)</label><p class="aide">Pour Overleaf ou un autre éditeur LaTeX.</p></div>
@@ -213,7 +215,7 @@ Vapeur &amp; 100 °C et plus
 <button id="tout" class="fort gros">Télécharger</button>
 <details id="plus"><summary>Voir le texte et les figures</summary>
 <div class="boutons"><button id="zip" hidden>Texte et figures (.zip)</button>
-<button id="voir">PDF recomposé, style LaTeX</button></div>
+</div>
 <textarea id="sortie" aria-label="Texte converti"></textarea>
 </details>
 </div>
@@ -245,14 +247,14 @@ Vapeur &amp; 100 °C et plus
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 14</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 15</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
-<div class="barre-outils"><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
-<span>Dans la fenêtre d’impression, touchez l’icône de partage pour garder le PDF.</span></div>
+<div class="barre-outils"><select id="quel" aria-label="Cours affiché"></select><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
+<span id="consigne"></span></div>
 <article id="page"></article></section>
 <script type="module">
-import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=13';
+import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=15';
 import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
 import { creerZip } from './zip.js?v=25';
 import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
@@ -280,10 +282,10 @@ $('entetes').onchange = () => garder('entetes', $('entetes').checked);
 $('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', false));
 $('lien').hidden = !lire('cachee', false);
 const coche = f => $('f-' + f).checked;
-for (const f of ['pdf', 'md', 'docx', 'latex', 'html']) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => { garder('f-' + f, coche(f)); majBouton(); }; }
+for (const f of ['pdf', 'propre', 'md', 'docx', 'latex', 'html']) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => { garder('f-' + f, coche(f)); majBouton(); }; }
 function majBouton() {
-  const l = [['pdf', 'PDF', sources.length], ['md', 'Markdown', true], ['docx', 'Word', 1], ['latex', 'LaTeX', 1], ['html', 'page web', 1]]
-    .filter(([f, , possible]) => coche(f) && possible && (f === 'pdf' || f === 'md' || autres.some(a => a.format === f))).map(x => x[1]);
+  const l = [['pdf', 'PDF comme l’original'], ['md', 'Markdown'], ['docx', 'Word'], ['latex', 'LaTeX'], ['html', 'page web'], ['propre', 'PDF au propre']]
+    .filter(([f]) => coche(f) && (f === 'pdf' ? sources.length : f === 'md' || f === 'propre' || autres.some(a => a.format === f))).map(x => x[1]);
   $('tout').textContent = l.length ? `Télécharger : ${l.join(', ')}` : 'Cochez un format ci-dessus';
   $('tout').disabled = !l.length;
 }
@@ -409,10 +411,8 @@ async function suivre(lot) {
   const absents = new Set();
   let pages = 0, sansPages = false, oublis = 0;
   const nonVerifies = [];
-  let decalage = 0;
   for (const [i, d] of lot.docs.entries()) {
-    const x = resultats[i], avant = decalage, cours = lot.unSeul || d.cle;
-    if (lot.unSeul) decalage += d.total;
+    const x = resultats[i];
     if (x?.state !== 'done') { rates.push(`${d.nom} (${x?.err_msg || 'échec'})`); continue; }
     etat(`Téléchargement du résultat de ${d.cle}…`);
     const contenu = await s.resultat(x.full_zip_url);
@@ -424,15 +424,15 @@ async function suivre(lot) {
     }
     const liste = lireListe(contenu) || undefined;
     const garde = await fichierGarde(i), estPdf = /\.pdf$/i.test(d.nom) || garde?.type === 'application/pdf';
-    if (garde) sources.push({ cours, fichier: garde, estPdf, voulues: d.voulues, blocs: liste || [], numero: liste ? numeros(liste, d.voulues) : n => n + 1 });
+    if (garde) sources.push({ cours: d.cle, fichier: garde, estPdf, voulues: d.voulues, blocs: liste || [], numero: liste ? numeros(liste, d.voulues) : n => n + 1 });
     if (liste) try {
       const f = garde;
       if (!f) throw new Error('fichier absent');
       oublis += await completer(contenu, liste, numeros(liste, d.voulues), f, d.nom + f.size, estPdf,
         (a, b) => etat(`Recherche de passages oubliés dans ${d.cle} : page ${a} sur ${b}`));
     } catch { nonVerifies.push(d.cle); }
-    const r = mettreEnForme(contenu, { ...d, cle: cours, nom: lot.unSeul || d.nom, decalage: lot.unSeul ? avant : 0, entetes: lot.entetes }, liste);
-    textes.push(lot.unSeul && textes.length ? r.texte.slice(r.texte.indexOf('\n') + 1) : r.texte);
+    const r = mettreEnForme(contenu, { ...d, entetes: lot.entetes }, liste);
+    textes.push(r.texte);
     figures.push(...r.figures);
     pages += r.pages;
     sansPages ||= r.sansPages;
@@ -472,14 +472,22 @@ function nommer(nom, docs) {
 
 $('go').onclick = () => lancer(async () => {
   service();
-  if (!['pdf', 'md', 'docx', 'latex', 'html'].some(coche)) throw new Error('Cochez au moins un format à recevoir.');
+  if (!['pdf', 'propre', 'md', 'docx', 'latex', 'html'].some(coche)) throw new Error('Cochez au moins un format à recevoir.');
   const demande = $('pages').value.trim(), choix = choisis.length > 1 ? groupe() : 'plusieurs';
   if (!choisis.length) throw new Error('choisissez d’abord un PDF ou des images.');
   if (demande && choisis.length > 1) throw new Error('« Pages à lire » ne marche qu’avec un seul PDF à la fois.');
   if (!choix) { $('groupe').scrollIntoView({ block: 'center' }); throw new Error('Dites d’abord si c’est un seul cours ou plusieurs.'); }
   if ($('sortie').value && !confirm('Commencer une nouvelle conversion ? Le texte affiché sera remplacé.')) return;
+  // Un seul cours : les fichiers sont d'abord réunis, pour que chaque format sorte en un seul fichier.
+  let envoyes = choisis;
+  if (choix === 'un') {
+    etat('Assemblage des pages…');
+    const { pdfIdentique } = await import('./copie.js?v=15');
+    const octetsReunis = await pdfIdentique(choisis.map(f => ({ fichier: f, estPdf: /\.pdf$/i.test(f.name) || f.type === 'application/pdf', blocs: [], numero: n => n + 1 })));
+    envoyes = [new File([octetsReunis], choisis[0].name.replace(/\.[^.]+$/, '') + '.pdf', { type: 'application/pdf' })];
+  }
   const docs = [];
-  for (const f of choisis) {
+  for (const f of envoyes) {
     etat(`Ouverture de ${f.name}…`);
     let total = 1, voulues = null;
     if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
@@ -494,7 +502,7 @@ $('go').onclick = () => lancer(async () => {
   avancer(0.02);
   const formats = Object.keys(FORMATS).filter(f => $('f-' + f).checked);
   const debut = Date.now(), id = await service().envoyer(docs.map(d => ({ nom: d.nom, fichier: d.fichier, pages: d.voulues?.join(',') || '' })), etat, formats);
-  const lot = { id, debut, formats, unSeul: choix === 'un' && docs[0].cle, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
+  const lot = { id, debut, formats, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
   garder('lot', lot);
   await garderFichiers(docs.map(d => d.fichier));
   await suivre(lot);
@@ -510,20 +518,27 @@ function enregistrer(blob, nom) {
 const octets = t => new TextEncoder().encode(t);
 $('zip').onclick = () => enregistrer(creerZip([...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(d.texte) })), ...figures]), 'texte-et-figures.zip');
 
-$('voir').onclick = async () => {
-  const bouton = $('voir');
-  bouton.disabled = true;
-  try {
-    const { rendre } = await import('./rendu.js?v=1');
-    await rendre($('sortie').value, figures, $('page'));
-    $('apercu').hidden = false;
-    document.body.style.overflow = 'hidden';
-    $('apercu').scrollTop = 0;
-  } catch (e) { etat('Erreur : ' + e.message); }
-  bouton.disabled = false;
-};
+// PDF au propre : un cours à la fois, car chaque impression donne un fichier.
+let propres = [], titrePage = document.title;
+async function montrerPropre(i) {
+  const { rendre } = await import('./rendu.js?v=1');
+  await rendre(propres[i].texte, figures, $('page'));
+  $('apercu').scrollTop = 0;
+}
+async function ouvrirPropre() {
+  propres = documents($('sortie').value);
+  $('quel').replaceChildren(...propres.map((d, i) => new Option(`${i + 1}. ${d.cle}`, i)));
+  $('quel').hidden = propres.length < 2;
+  $('consigne').textContent = (propres.length > 1 ? `${propres.length} cours : choisissez chacun et enregistrez-le. ` : '') + 'Dans la fenêtre d’impression, touchez l’icône de partage pour garder le PDF.';
+  await montrerPropre(0);
+  $('apercu').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+$('quel').onchange = () => montrerPropre(+$('quel').value).catch(e => etat('Erreur : ' + e.message));
+window.addEventListener('afterprint', () => { document.title = titrePage; });
 $('fermer').onclick = () => { $('apercu').hidden = true; document.body.style.overflow = ''; };
-$('imprimer').onclick = () => window.print();
+// Le titre de la page devient le nom du fichier PDF.
+$('imprimer').onclick = () => { document.title = propres[+$('quel').value || 0]?.cle || titrePage; window.print(); };
 
 // Un seul bouton : tout ce qui est coché, dans un .zip s'il y a plusieurs fichiers.
 $('tout').onclick = async () => {
@@ -533,13 +548,14 @@ $('tout').onclick = async () => {
   try {
     const l = [];
     if (coche('pdf') && sources.length) {
-      const { pdfIdentique } = await import('./copie.js?v=14');
+      const { pdfIdentique } = await import('./copie.js?v=15');
       for (const cours of new Set(sources.map(x => x.cours))) l.push({ nom: cours + '.pdf', octets: await pdfIdentique(sources.filter(x => x.cours === cours)) });
     }
     if (coche('md')) l.push(...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(pourCours(d.texte)) })));
     l.push(...autres.filter(a => coche(a.format)));
     if (l.length === 1) enregistrer(new Blob([l[0].octets], { type: l[0].nom.endsWith('.pdf') ? 'application/pdf' : '' }), l[0].nom);
     else if (l.length) enregistrer(creerZip(l), 'cours.zip');
+    if (coche('propre')) await ouvrirPropre();
   } catch (e) { etat('Erreur : ' + e.message); }
   bouton.textContent = titre;
   bouton.disabled = false;
