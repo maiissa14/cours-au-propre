@@ -218,68 +218,6 @@ async function lire(m) {
   return { texte: nettoyer(texte), boucle: boucle || vide(texte) };
 }
 
-// Écrit plusieurs blocs en même temps : la puce graphique passe l'essentiel de son temps à attendre entre deux mots.
-// Les blocs plus courts sont complétés par du vide, que le modèle ignore : chaque texte est le même que seul.
-async function lireLot({ blocs }) {
-  const entrees = [];
-  for (const b of blocs) entrees.push(await preparer(b));
-  const tailles = entrees.map(e => e.input_ids.dims[1]), long = Math.max(...tailles);
-  const jetons = [], masque = [], n = blocs.length;
-  const fins = new Set([].concat(model.generation_config.eos_token_id).map(Number));
-  const vide1 = BigInt([...fins][0]);
-  entrees.forEach((e, i) => {
-    // Le vide se place après le premier jeton : tout au début, il n'aurait rien à regarder, et le calcul en
-    // demi-précision de la puce graphique pourrait donner « pas un nombre ».
-    const [premier, ...suite] = e.input_ids.data, trou = long - tailles[i];
-    jetons.push(premier, ...Array(trou).fill(vide1), ...suite);
-    masque.push(1n, ...Array(trou).fill(0n), ...suite.map(() => 1n));
-  });
-  const t64 = d => new tf.Tensor('int64', BigInt64Array.from(d), [n, long]);
-  const traits = new Float32Array(blocs.reduce((s, b) => s + b.traits.length, 0));
-  let place = 0;
-  for (const b of blocs) { traits.set(b.traits, place); place += b.traits.length; }
-  model.encode_image = async () => new tf.Tensor('float32', traits, [traits.length / 1536, 1536]);
-
-  const etats = blocs.map(() => ({ fini: false, boucle: false, fin: null })), textes = blocs.map(() => '');
-  const decoder = (suite, i) => processor.tokenizer.decode(suite.slice(long, etats[i].fin ?? undefined), { skip_special_tokens: true });
-  let pas = 0;
-  class Fins extends tf.StoppingCriteria {
-    _call(suites) {
-      pas++;
-      suites.forEach((s, i) => {
-        const e = etats[i];
-        if (e.fini) return;
-        if (fins.has(Number(s.at(-1)))) { e.fini = true; e.fin = s.length - 1; }
-        if (e.fini || pas % 12 === 0) {
-          textes[i] = decoder(s, i);
-          if (!e.fini && enBoucle(textes[i])) { e.boucle = e.fini = true; e.fin = s.length; }
-        }
-      });
-      if (pas % 12 === 0) postMessage({ type: 'texte', textes });
-      return etats.map(e => e.fini);
-    }
-  }
-  // La bibliothèque oublie d'ignorer le vide après le premier mot si on lui redonne l'image : on la retire ensuite.
-  const avancerModele = model.forward;
-  model.forward = function (a) {
-    if (!a.past_key_values) return avancerModele.call(this, a);
-    const { pixel_values, ...reste } = a;
-    return avancerModele.call(this, reste);
-  };
-  try {
-    const sortie = await model.generate({
-      input_ids: t64(jetons), attention_mask: t64(masque), pixel_values: entrees[0].pixel_values,
-      image_grid_thw: tf.cat(entrees.map(e => e.image_grid_thw), 0), max_new_tokens: 2048, stopping_criteria: new Fins()
-    });
-    sortie.tolist().forEach((s, i) => { textes[i] = decoder(s, i); });
-    sortie.dispose?.();
-  } finally {
-    model.forward = avancerModele;
-    for (const e of entrees) Object.values(e).forEach(t => t?.dispose?.());
-  }
-  return { texte: textes.join(''), lus: textes.map((t, i) => ({ texte: nettoyer(t), boucle: etats[i].boucle || vide(t) })) };
-}
-
 // Rend la mémoire de la puce graphique tout de suite, sans attendre Safari.
 async function fermer() {
   fichierTable?.fermer();
@@ -288,7 +226,7 @@ async function fermer() {
   (await (ort?.env || tf?.env.backends.onnx).webgpu?.device)?.destroy?.();
 }
 
-const ACTIONS = { charger: m => charger(m.qualite, m.leger, m.role), voir, lire, lireLot, fermer };
+const ACTIONS = { charger: m => charger(m.qualite, m.leger, m.role), voir, lire, fermer };
 onmessage = async ({ data: m }) => {
   try {
     postMessage({ type: 'fini', valeur: await ACTIONS[m.type](m) });
