@@ -47,11 +47,12 @@ label.large input{width:100%}
 <p id="etat" role="status"></p>
 <div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
 <p id="telecharger" hidden><button id="dl">Télécharger le texte (.md)</button>
-<button id="zip" hidden>Télécharger avec les figures (.zip)</button></p>
+<button id="zip" hidden>Télécharger avec les figures (.zip)</button>
+<button id="brut" hidden>Résultat brut de MinerU</button></p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
-<p><small>MinerU, version 1</small></p>
+<p><small>MinerU, version 2</small></p>
 <script type="module">
-import { MinerU, mettreEnForme } from './mineru.js?v=1';
+import { MinerU, mettreEnForme } from './mineru.js?v=2';
 import { creerZip } from './zip.js?v=25';
 import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
 import { documents, pourCours } from './export.js?v=25';
@@ -60,7 +61,7 @@ const etat = t => { $('etat').textContent = t; };
 const lire = (c, d) => { try { return JSON.parse(localStorage.getItem('mineru-' + c)) ?? d; } catch { return d; } };
 const garder = (c, v) => { try { v == null ? localStorage.removeItem('mineru-' + c) : localStorage.setItem('mineru-' + c, JSON.stringify(v)); } catch {} };
 const avancer = p => { $('barre').hidden = p == null; $('barre').firstElementChild.style.width = Math.round(100 * (p || 0)) + '%'; $('barre').setAttribute('aria-valuenow', Math.round(100 * (p || 0))); };
-let figures = [];
+let figures = [], bruts = [];
 
 $('relais').value = lire('relais', '');
 $('cle').value = lire('cle', '');
@@ -100,6 +101,7 @@ function montrer(texte) {
   $('sortie').value = texte;
   $('telecharger').hidden = !texte;
   $('zip').hidden = !figures.length;
+  $('brut').hidden = !bruts.length;
 }
 montrer(lire('texte', ''));
 $('sortie').oninput = () => garder('texte', $('sortie').value);
@@ -120,12 +122,15 @@ async function suivre(lot) {
   });
   const textes = [], rates = [];
   figures = [];
+  bruts = [];
   let pages = 0, sansPages = false;
   for (const [i, d] of lot.docs.entries()) {
     const x = resultats[i];
     if (x?.state !== 'done') { rates.push(`${d.nom} (${x?.err_msg || 'échec'})`); continue; }
     etat(`Téléchargement du résultat de ${d.cle}…`);
-    const r = mettreEnForme(await s.resultat(x.full_zip_url), { ...d, entetes: lot.entetes });
+    const contenu = await s.resultat(x.full_zip_url);
+    bruts.push(...Object.entries(contenu).filter(([f]) => /content_list\.json$|\.md$/.test(f)).map(([f, o]) => ({ nom: `${d.cle}/${f.split('/').pop()}`, octets: o })));
+    const r = mettreEnForme(contenu, { ...d, entetes: lot.entetes });
     textes.push(r.texte);
     figures.push(...r.figures);
     pages += r.pages;
@@ -192,6 +197,8 @@ $('dl').onclick = () => {
   else enregistrer(creerZip(l), 'textes.zip');
 };
 $('zip').onclick = () => enregistrer(creerZip([...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(d.texte) })), ...figures]), 'texte-et-figures.zip');
+
+$('brut').onclick = () => enregistrer(creerZip(bruts), 'mineru-brut.zip');
 
 // Une conversion commencée avant de fermer la page continue chez MinerU : on la récupère.
 if (lire('lot', null)) lancer(() => { etat('Reprise de la conversion en cours…'); return suivre(lire('lot', null)); });

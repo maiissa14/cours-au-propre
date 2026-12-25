@@ -82,7 +82,11 @@ export async function ouvrirZip(o) {
 
 // ——— Mise au format du site
 const texte = x => Array.isArray(x) ? x.map(texte).filter(Boolean).join('\n') : typeof x === 'string' ? x.trim() : '';
-const propre = t => compacter(nettoyer(t.replace(/\r/g, ''))).replace(/[ \t]+$/gm, '');
+const propre = t => compacter(nettoyer(t.replace(/\r/g, ''))).replace(/[ \t]+$/gm, '').replace(/^\\-(?=\s)/gm, '-');
+// Les encadrés arrivent parfois dans une balise HTML, avec des signes codés (&lt; pour <).
+const deballer = t => /^\s*<div class="mineru/.test(t) ? t.replace(/^\s*<div[^>]*>\s*|\s*<\/div>\s*$/g, '')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&')
+  .split(/\n+/).map(l => propre(l.trim())).filter(Boolean).join('\n\n') : null;
 const IGNORES = ['header', 'footer', 'page_number', 'aside_text'];
 
 // Un même bloc répété, ou une matrice répétée quatre fois de suite : l'IA s'est emballée.
@@ -117,12 +121,13 @@ export function mettreEnForme(zip, { cle, nom, voulues, total, entetes }) {
     return `![${legende}](${cible})`;
   };
   for (const b of blocs) {
-    if (IGNORES.includes(b.type) && !(entetes && b.type !== 'aside_text')) continue;
     const n = page(b.page_idx ?? 0), t = texte(b.text);
-    let r = '';
-    if (b.type === 'equation' || b.type === 'interline_equation') {
+    // Une « note de marge » avec une formule est du cours mal classé : on la garde.
+    if (IGNORES.includes(b.type) && !(b.type === 'aside_text' ? t.includes('$') || t.length > 40 : entetes)) continue;
+    let r = deballer(texte(b.code_body) || t);
+    if (r) { /* encadré */ } else if (b.type === 'equation' || b.type === 'interline_equation') {
       const f = t.replace(/^\$\$\s*|\s*\$\$$/g, '');
-      r = f && !suspect(f) ? propre(`$$\n${f}\n$$`) : image(b, n, 'Calcul à recopier') || (f && propre(`$$\n${f}\n$$`));
+      r = f && !suspect(f) ? propre(`$$\n${f}\n$$`) : image(b, n, 'Calcul à recopier') || (f ? propre(`$$\n${f}\n$$`) : '[ILLISIBLE]');
     } else if (b.type === 'image' || b.type === 'chart') {
       const legende = propre(texte([b.image_caption, b.chart_caption, b.image_footnote, b.chart_footnote].filter(Boolean)));
       r = [image(b, n, 'Figure'), legende].filter(Boolean).join('\n\n');
