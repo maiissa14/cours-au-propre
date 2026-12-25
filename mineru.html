@@ -8,6 +8,7 @@
 @font-face{font-family:"CMU Serif";src:url(polices/cmu-serif.woff2);font-display:swap}
 @font-face{font-family:"CMU Serif";font-weight:700;src:url(polices/cmu-serif-gras.woff2);font-display:swap}
 @font-face{font-family:"CMU Serif";font-style:italic;src:url(polices/cmu-italique.woff2);font-display:swap}
+@font-face{font-family:Manuscrit;src:url(polices/manuscrit.woff2);font-display:swap}
 @font-face{font-family:"CMU Typewriter";src:url(polices/cmu-machine.woff2);font-display:swap}
 :root{color-scheme:light dark;--papier:light-dark(#fff,#000);--encre:light-dark(#000,#fff);--doux:light-dark(#555,#b5b5b5);--trait:light-dark(#dcdcdc,#333);--marge:var(--encre);--bleu:var(--encre);--sur:var(--papier);--fond:light-dark(#f5f5f5,#141414);--titre:"CMU Serif","Latin Modern Roman",Georgia,serif;--machine:"CMU Typewriter",Menlo,monospace}
 code,textarea{font-family:var(--machine)}
@@ -66,6 +67,24 @@ code{overflow-wrap:anywhere}
 .boites{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 40px;align-items:start}
 .boites figure{margin:14px auto 0;transform:none;max-width:360px;width:100%}
 .boites svg{display:block;width:100%;height:auto;box-shadow:0 0 0 1px #0002,0 10px 24px #0003;border-radius:3px;font-family:var(--titre)}
+.exemple{padding-bottom:10px}
+.sous{margin:0 0 18px}
+.flux{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px 28px}
+.flux li{margin:0;display:flex;flex-direction:column}
+.flux h3{margin:0 0 10px;font-size:19px}
+.flux svg{width:100%;height:auto;display:block}
+.latex{flex:1;margin:0;background:#101828;color:#e9eefc;border-radius:8px;padding:18px;font:14px/1.6 var(--machine);white-space:pre-wrap;overflow-wrap:anywhere}
+.latex b{color:#ff8da0;font-weight:400}.latex i{color:#8fd3ff;font-style:normal}
+.pdf{flex:1;background:#fff;color:#000;border-radius:4px;box-shadow:0 0 0 1px #0003,0 10px 24px #0003;padding:28px 24px;font-size:18px}
+.pdf .it{font-family:"CMU Serif";font-style:italic}.pdf p{margin:0 0 12px}.pdf .titre{font-weight:700;font-size:23px}.pdf .centre{text-align:center;margin-block:18px}
+#apercu{position:fixed;inset:0;z-index:5;overflow:auto;background:#ddd;color:#000;-webkit-overflow-scrolling:touch}
+.barre-outils{position:sticky;top:0;left:0;z-index:1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:var(--papier);color:var(--encre);border-bottom:1px solid var(--trait);font-size:15px}
+#page{background:#fff;color:#000;max-width:800px;margin:20px auto;padding:clamp(18px,6vw,64px);box-shadow:0 8px 30px #0003;font-size:18px;line-height:1.55;overflow-wrap:break-word;color-scheme:light}
+#page img{max-width:100%;height:auto}#page a{color:#000}
+#page h1,#page h2,#page h3{line-height:1.25;margin:1.2em 0 .5em;break-after:avoid}
+#page table{border-collapse:collapse;max-width:100%}#page td,#page th{border:1px solid #000;padding:4px 8px}
+#page p,#page li,#page table{overflow-x:auto;overflow-y:hidden}#page table{display:block;width:fit-content}#page pre{white-space:pre-wrap}#page .katex-display{overflow-x:auto;overflow-y:hidden;padding-block:2px}
+@media print{#page p,#page li,#page table,#page .katex-display{overflow:visible}body>*:not(#apercu){display:none!important}body{background:#fff}#apercu{position:static;overflow:visible;background:#fff}.barre-outils{display:none}#page{box-shadow:none;margin:0;max-width:none;padding:0;font-size:12pt}#page img,#page table,#page .katex-display{break-inside:avoid}@page{margin:18mm}}
 small{color:var(--doux);font-size:16px}
 [hidden]{display:none!important}
 @media(max-width:720px){header{--l:26px}header p{font-size:18px}#go{width:100%}}
@@ -73,14 +92,33 @@ small{color:var(--doux);font-size:16px}
 </style></head><body>
 <header class="bande"><div class="entree">
 <div><h1>Tous vos cours, en texte</h1>
-<p>Histoire, droit, biologie, maths… Donnez un PDF ou des photos, et récupérez le texte, avec les tableaux, les figures et même les formules.</p></div>
+<p>Histoire, droit, biologie, maths… Donnez un PDF, une photo ou vos notes écrites à la main, et récupérez un texte propre, avec les tableaux, les figures et les formules.</p></div>
 <div class="dessin" role="img" aria-label="Trois pages de cours : les matrices en maths, la cellule en biologie, la Révolution française en histoire.">
-<figure><svg viewBox="0 0 300 390"><rect width="300" height="390" fill="#fff"/><path d="M0 56H300M0 82H300M0 108H300M0 134H300M0 160H300M0 186H300M0 212H300M0 238H300M0 264H300M0 290H300M0 316H300M0 342H300M0 368H300" stroke="#b9d2f3"/><path d="M34 0V390" stroke="#e2405c" stroke-width="1.5"/><g fill="#000"><text x="46" y="40" font-size="22" font-weight="700">Les matrices</text><text x="46" y="78" font-size="15">Une matrice est un tableau</text><text x="46" y="104" font-size="15">de nombres rangés en lignes</text><text x="46" y="130" font-size="15">et en colonnes.</text><text x="92" y="190" font-size="19" font-style="italic">A =</text><path d="M140 156q-16 28 0 56M208 156q16 28 0 56" fill="none" stroke="#000" stroke-width="1.6"/><text x="155" y="178" font-size="19" text-anchor="middle">1</text><text x="193" y="178" font-size="19" text-anchor="middle">2</text><text x="155" y="204" font-size="19" text-anchor="middle">0</text><text x="193" y="204" font-size="19" text-anchor="middle">3</text><text x="46" y="260" font-size="15">Son déterminant vaut :</text><text x="166" y="294" font-size="17" text-anchor="middle">1 × 3 − 2 × 0 = 3</text><text x="46" y="338" font-size="15">Il n’est pas nul, donc A</text><text x="46" y="364" font-size="15">est inversible.</text></g></svg><figcaption>Maths</figcaption></figure>
-<figure><svg viewBox="0 0 300 390"><rect width="300" height="390" fill="#fff"/><path d="M0 56H300M0 82H300M0 108H300M0 134H300M0 160H300M0 186H300M0 212H300M0 238H300M0 264H300M0 290H300M0 316H300M0 342H300M0 368H300" stroke="#b9d2f3"/><path d="M34 0V390" stroke="#e2405c" stroke-width="1.5"/><g fill="#000"><text x="46" y="40" font-size="22" font-weight="700">La cellule</text><text x="46" y="78" font-size="15">C’est l’unité de base de</text><text x="46" y="104" font-size="15">tous les êtres vivants.</text><g fill="none" stroke="#000" stroke-width="1.6"><ellipse cx="166" cy="220" rx="100" ry="72"/><ellipse cx="166" cy="220" rx="94" ry="66" stroke-width=".8"/><circle cx="148" cy="212" r="28"/><ellipse cx="216" cy="238" rx="24" ry="12" transform="rotate(-28 216 238)"/><path d="M201 247l6-12 7 7 7-14 7 6 5-7"/><path d="M150 186l26-40M222 250l6 56M100 262l-24 44" stroke-width=".8"/></g><circle cx="155" cy="206" r="7"/><g fill="#888"><circle cx="106" cy="214" r="3"/><circle cx="178" cy="262" r="3"/><circle cx="204" cy="190" r="3"/><circle cx="128" cy="254" r="3"/></g><text x="180" y="143" font-size="14" text-anchor="middle">noyau</text><text x="228" y="322" font-size="14" text-anchor="middle">mitochondrie</text><text x="78" y="322" font-size="14" text-anchor="middle">membrane</text><text x="46" y="364" font-size="15">Le noyau contient l’ADN.</text></g></svg><figcaption>Biologie</figcaption></figure>
-<figure><svg viewBox="0 0 300 390"><rect width="300" height="390" fill="#fff"/><path d="M0 56H300M0 82H300M0 108H300M0 134H300M0 160H300M0 186H300M0 212H300M0 238H300M0 264H300M0 290H300M0 316H300M0 342H300M0 368H300" stroke="#b9d2f3"/><path d="M34 0V390" stroke="#e2405c" stroke-width="1.5"/><g fill="#000"><text x="46" y="40" font-size="22" font-weight="700">La Révolution</text><text x="46" y="78" font-size="15">En dix ans, la France</text><text x="46" y="104" font-size="15">change de régime.</text><path d="M62 145V355" stroke="#000" stroke-width="1.6"/><circle cx="62" cy="151" r="5"/><text x="78" y="156" font-size="17" font-weight="700">1789</text><text x="78" y="182" font-size="15">Prise de la Bastille,</text><text x="78" y="208" font-size="15">le 14 juillet.</text><circle cx="62" cy="229" r="5"/><text x="78" y="234" font-size="17" font-weight="700">1792</text><text x="78" y="260" font-size="15">Naissance de la</text><text x="78" y="286" font-size="15">Première République.</text><circle cx="62" cy="307" r="5"/><text x="78" y="312" font-size="17" font-weight="700">1799</text><text x="78" y="338" font-size="15">Bonaparte prend</text><text x="78" y="364" font-size="15">le pouvoir.</text></g></svg><figcaption>Histoire</figcaption></figure>
+<figure><svg viewBox="0 0 300 390"><rect width="300" height="390" fill="#fff"/><path d="M0 56H300M0 82H300M0 108H300M0 134H300M0 160H300M0 186H300M0 212H300M0 238H300M0 264H300M0 290H300M0 316H300M0 342H300M0 368H300" stroke="#b9d2f3"/><path d="M34 0V390" stroke="#e2405c" stroke-width="1.5"/><g fill="#000"><text x="46" y="40" font-size="22" font-weight="700" fill="#2458c6">Les matrices</text><text x="46" y="78" font-size="15">Une matrice est un tableau</text><text x="46" y="104" font-size="15">de nombres rangés en lignes</text><text x="46" y="130" font-size="15">et en colonnes.</text><text x="92" y="190" font-size="19" font-style="italic">A =</text><path d="M140 156q-16 28 0 56M208 156q16 28 0 56" fill="none" stroke="#2458c6" stroke-width="1.6"/><text x="155" y="178" font-size="19" text-anchor="middle">1</text><text x="193" y="178" font-size="19" text-anchor="middle">2</text><text x="155" y="204" font-size="19" text-anchor="middle">0</text><text x="193" y="204" font-size="19" text-anchor="middle">3</text><text x="46" y="260" font-size="15">Son déterminant vaut :</text><text x="166" y="294" font-size="17" text-anchor="middle">1 × 3 − 2 × 0 = 3</text><text x="46" y="338" font-size="15">Il n’est pas nul, donc A</text><text x="46" y="364" font-size="15">est inversible.</text></g></svg><figcaption>Maths</figcaption></figure>
+<figure><svg viewBox="0 0 300 390"><rect width="300" height="390" fill="#fff"/><path d="M0 56H300M0 82H300M0 108H300M0 134H300M0 160H300M0 186H300M0 212H300M0 238H300M0 264H300M0 290H300M0 316H300M0 342H300M0 368H300" stroke="#b9d2f3"/><path d="M34 0V390" stroke="#e2405c" stroke-width="1.5"/><g fill="#000"><text x="46" y="40" font-size="22" font-weight="700" fill="#1c8a55">La cellule</text><text x="46" y="78" font-size="15">C’est l’unité de base de</text><text x="46" y="104" font-size="15">tous les êtres vivants.</text><g fill="none" stroke="#000" stroke-width="1.6"><ellipse cx="166" cy="220" rx="100" ry="72" fill="#e6f6ec" stroke="#1c8a55"/><ellipse cx="166" cy="220" rx="94" ry="66" stroke-width=".8"/><circle cx="148" cy="212" r="28" fill="#dbe6fb" stroke="#2458c6"/><ellipse fill="#fdebd0" stroke="#d97a00" cx="216" cy="238" rx="24" ry="12" transform="rotate(-28 216 238)"/><path d="M201 247l6-12 7 7 7-14 7 6 5-7"/><path d="M150 186l26-40M222 250l6 56M100 262l-24 44" stroke-width=".8"/></g><circle cx="155" cy="206" r="7"/><g fill="#d97a00"><circle cx="106" cy="214" r="3"/><circle cx="178" cy="262" r="3"/><circle cx="204" cy="190" r="3"/><circle cx="128" cy="254" r="3"/></g><text x="180" y="143" font-size="14" text-anchor="middle">noyau</text><text x="228" y="322" font-size="14" text-anchor="middle">mitochondrie</text><text x="78" y="322" font-size="14" text-anchor="middle">membrane</text><text x="46" y="364" font-size="15">Le noyau contient l’ADN.</text></g></svg><figcaption>Biologie</figcaption></figure>
+<figure><svg viewBox="0 0 300 390"><rect width="300" height="390" fill="#fff"/><path d="M0 56H300M0 82H300M0 108H300M0 134H300M0 160H300M0 186H300M0 212H300M0 238H300M0 264H300M0 290H300M0 316H300M0 342H300M0 368H300" stroke="#b9d2f3"/><path d="M34 0V390" stroke="#e2405c" stroke-width="1.5"/><g fill="#000"><text x="46" y="40" font-size="22" font-weight="700" fill="#d6304f">La Révolution</text><text x="46" y="78" font-size="15">En dix ans, la France</text><text x="46" y="104" font-size="15">change de régime.</text><path d="M62 145V355" stroke="#d6304f" stroke-width="1.6"/><circle cx="62" cy="151" r="5" fill="#d6304f"/><text x="78" y="156" font-size="17" font-weight="700">1789</text><text x="78" y="182" font-size="15">Prise de la Bastille,</text><text x="78" y="208" font-size="15">le 14 juillet.</text><circle cx="62" cy="229" r="5" fill="#d6304f"/><text x="78" y="234" font-size="17" font-weight="700">1792</text><text x="78" y="260" font-size="15">Naissance de la</text><text x="78" y="286" font-size="15">Première République.</text><circle cx="62" cy="307" r="5" fill="#d6304f"/><text x="78" y="312" font-size="17" font-weight="700">1799</text><text x="78" y="338" font-size="15">Bonaparte prend</text><text x="78" y="364" font-size="15">le pouvoir.</text></g></svg><figcaption>Histoire</figcaption></figure>
 </div></div></header>
 
 <main>
+<section class="bande exemple"><div>
+<h2>De votre écriture au PDF</h2>
+<p class="sous">Ça marche avec les PDF, les photos et les notes écrites à la main. Voici un exemple.</p>
+<ol class="flux">
+<li><h3>1. Vous donnez une photo</h3><svg viewBox="0 0 320 350" role="img" aria-label="Photo d’une page écrite à la main sur les équations du second degré."><rect width="320" height="350" rx="8" fill="#a9825a"/><g transform="translate(14 14) rotate(-2.5 146 160)"><rect width="292" height="320" fill="#fdfcf7"/><path d="M0 70H300M0 100H300M0 130H300M0 160H300M0 190H300M0 220H300M0 250H300M0 280H300M0 310H300" stroke="#b9d2f3" transform="scale(.973 1)"/><path d="M36 0V320" stroke="#d6304f"/><g style="font-family:Manuscrit,cursive"><text x="48" y="44" font-size="29" fill="#d6304f">Équation du 2nd degré</text><text x="48" y="96" font-size="24" fill="#1d2b6b">On résout : x² − 5x + 6 = 0</text><text x="48" y="156" font-size="24" fill="#1d2b6b">Δ = 25 − 24 = 1</text><text x="48" y="186" font-size="24" fill="#1d2b6b">Δ &gt; 0, donc 2 solutions :</text><text x="70" y="236" font-size="26" fill="#1d2b6b">x₁ = 2</text><text x="180" y="236" font-size="26" fill="#1d2b6b">x₂ = 3</text><path d="M62 248q40 8 74 0M172 248q40 8 74 0" fill="none" stroke="#d6304f" stroke-width="2"/><text x="48" y="300" font-size="26" fill="#1c8a55">à retenir !</text></g></g><g transform="rotate(38 270 310)"><rect x="236" y="300" width="100" height="13" rx="3" fill="#2458c6"/><path d="M236 300l-18 6.5 18 6.5z" fill="#e8d3b0"/></g></svg></li>
+<li><h3>2. Le site l’écrit en LaTeX</h3><pre class="latex"><b>\section*</b>{Équation du 2nd degré}
+On résout : <i>$x^2 - 5x + 6 = 0$</i>
+
+<i>$\Delta = 25 - 24 = 1$</i>
+
+<i>$\Delta &gt; 0$</i>, donc 2 solutions :
+<b>\[</b> <i>x_1 = 2 \qquad x_2 = 3</i> <b>\]</b>
+
+à retenir !</pre></li>
+<li><h3>3. Vous obtenez un PDF propre</h3><div class="pdf"><p class="titre">Équation du 2nd degré</p><p>On résout : <math><msup><mi mathvariant="normal" class="it">x</mi><mn>2</mn></msup><mo>−</mo><mn>5</mn><mi mathvariant="normal" class="it">x</mi><mo>+</mo><mn>6</mn><mo>=</mo><mn>0</mn></math></p><p><math><mi>Δ</mi><mo>=</mo><mn>25</mn><mo>−</mo><mn>24</mn><mo>=</mo><mn>1</mn></math></p><p><math><mi>Δ</mi><mo>&gt;</mo><mn>0</mn></math>, donc 2 solutions :</p><p class="centre"><math><msub><mi mathvariant="normal" class="it">x</mi><mn>1</mn></msub><mo>=</mo><mn>2</mn><mspace width="2em"/><msub><mi mathvariant="normal" class="it">x</mi><mn>2</mn></msub><mo>=</mo><mn>3</mn></math></p><p>à retenir !</p></div></li>
+</ol>
+<p class="aide">L’écriture à la main est plus difficile à lire qu’un texte imprimé : photographiez bien à plat, à la lumière, et relisez le résultat.</p>
+</div></section>
+
 <section class="bande premiere"><details id="reglages">
 <summary>Première ouverture du site&nbsp;?</summary>
 <p>On vous a donné un lien vers ce site ? Tapez seulement le mot de passe, plus bas.</p>
@@ -123,6 +161,7 @@ small{color:var(--doux);font-size:16px}
 <p id="etat" role="status"></p>
 <div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
 <div id="telecharger" hidden><button id="dl" class="fort">Télécharger le texte (.md)</button>
+<button id="voir">Mise en page et PDF</button>
 <button id="zip" hidden>Avec les figures (.zip)</button>
 <button id="brut" hidden>Résultat brut de MinerU</button><span id="autres"></span></div>
 <textarea id="sortie" aria-label="Texte converti" placeholder="Le texte converti apparaît ici."></textarea>
@@ -133,7 +172,7 @@ small{color:var(--doux);font-size:16px}
 <summary>Comment ça marche ?</summary>
 <p>Une photo n’est qu’une image : l’ordinateur y voit des points, pas des mots. L’<b>OCR</b> est la lecture de cette image. Elle se fait avec des <b>boîtes</b>.</p>
 <div class="boites">
-<figure><svg viewBox="0 0 300 380" role="img" aria-label="Une page avec quatre boîtes : un titre, un paragraphe, une formule et une figure."><rect width="300" height="380" fill="#fff"/><g fill="#000"><text x="32" y="45" font-size="22" font-weight="700">Les triangles</text><text x="32" y="98" font-size="14">Dans un triangle rectangle, le carré</text><text x="32" y="120" font-size="14">du grand côté est égal à la somme</text><text x="32" y="142" font-size="14">des carrés des deux autres.</text><text x="150" y="196" font-size="19" text-anchor="middle">a² + b² = c²</text><path d="M90 340H216V246Z" fill="none" stroke="#000" stroke-width="1.6"/><path d="M204 340v-12h12" fill="none" stroke="#000"/><text x="153" y="357" font-size="14">a</text><text x="224" y="297" font-size="14">b</text><text x="138" y="286" font-size="14">c</text></g><rect x="20" y="22" width="260" height="34" fill="none" stroke="#000" stroke-width="2"/><rect x="20" y="7" width="67.0" height="15" fill="#000"/><text x="25" y="19" font-size="12" fill="#fff">1. titre</text><rect x="20" y="78" width="260" height="74" fill="none" stroke="#000" stroke-width="2"/><rect x="20" y="63" width="67.0" height="15" fill="#000"/><text x="25" y="75" font-size="12" fill="#fff">2. texte</text><rect x="60" y="174" width="180" height="32" fill="none" stroke="#000" stroke-width="2"/><rect x="60" y="159" width="81.80000000000001" height="15" fill="#000"/><text x="65" y="171" font-size="12" fill="#fff">3. formule</text><rect x="60" y="232" width="180" height="134" fill="none" stroke="#000" stroke-width="2"/><rect x="60" y="217" width="74.4" height="15" fill="#000"/><text x="65" y="229" font-size="12" fill="#fff">4. figure</text></svg><figcaption>L’IA entoure chaque zone</figcaption></figure>
+<figure><svg viewBox="0 0 300 380" role="img" aria-label="Une page avec quatre boîtes : un titre, un paragraphe, une formule et une figure."><rect width="300" height="380" fill="#fff"/><g fill="#000"><text x="32" y="45" font-size="22" font-weight="700">Les triangles</text><text x="32" y="98" font-size="14">Dans un triangle rectangle, le carré</text><text x="32" y="120" font-size="14">du grand côté est égal à la somme</text><text x="32" y="142" font-size="14">des carrés des deux autres.</text><text x="150" y="196" font-size="19" text-anchor="middle">a² + b² = c²</text><path d="M90 340H216V246Z" fill="none" stroke="#000" stroke-width="1.6"/><path d="M204 340v-12h12" fill="none" stroke="#000"/><text x="153" y="357" font-size="14">a</text><text x="224" y="297" font-size="14">b</text><text x="138" y="286" font-size="14">c</text></g><rect x="20" y="22" width="260" height="34" fill="#d6304f" fill-opacity=".08" stroke="#d6304f" stroke-width="2"/><rect x="20" y="7" width="67.0" height="15" fill="#d6304f"/><text x="25" y="19" font-size="12" fill="#fff">1. titre</text><rect x="20" y="78" width="260" height="74" fill="#2458c6" fill-opacity=".08" stroke="#2458c6" stroke-width="2"/><rect x="20" y="63" width="67.0" height="15" fill="#2458c6"/><text x="25" y="75" font-size="12" fill="#fff">2. texte</text><rect x="60" y="174" width="180" height="32" fill="#1c8a55" fill-opacity=".08" stroke="#1c8a55" stroke-width="2"/><rect x="60" y="159" width="81.80000000000001" height="15" fill="#1c8a55"/><text x="65" y="171" font-size="12" fill="#fff">3. formule</text><rect x="60" y="232" width="180" height="134" fill="#d97a00" fill-opacity=".08" stroke="#d97a00" stroke-width="2"/><rect x="60" y="217" width="74.4" height="15" fill="#d97a00"/><text x="65" y="229" font-size="12" fill="#fff">4. figure</text></svg><figcaption>L’IA entoure chaque zone</figcaption></figure>
 <ol>
 <li><b>Dessiner les boîtes.</b> L’intelligence artificielle regarde la page entière et trace un rectangle autour de chaque zone.</li>
 <li><b>Nommer chaque boîte.</b> Titre, texte, formule, tableau ou figure : elle ne lit pas une formule comme une phrase.</li>
@@ -154,8 +193,12 @@ small{color:var(--doux);font-size:16px}
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 11</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 12</small></p>
 </main>
+<section id="apercu" hidden aria-label="Document mis en page">
+<div class="barre-outils"><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
+<span>Dans la fenêtre d’impression, touchez l’icône de partage pour garder le PDF.</span></div>
+<article id="page"></article></section>
 <script type="module">
 import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=7';
 import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
@@ -378,6 +421,21 @@ $('dl').onclick = () => {
   else enregistrer(creerZip(l), 'textes.zip');
 };
 $('zip').onclick = () => enregistrer(creerZip([...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(d.texte) })), ...figures]), 'texte-et-figures.zip');
+
+$('voir').onclick = async () => {
+  const bouton = $('voir');
+  bouton.disabled = true;
+  try {
+    const { rendre } = await import('./rendu.js?v=1');
+    await rendre($('sortie').value, figures, $('page'));
+    $('apercu').hidden = false;
+    document.body.style.overflow = 'hidden';
+    $('apercu').scrollTop = 0;
+  } catch (e) { etat('Erreur : ' + e.message); }
+  bouton.disabled = false;
+};
+$('fermer').onclick = () => { $('apercu').hidden = true; document.body.style.overflow = ''; };
+$('imprimer').onclick = () => window.print();
 
 $('brut').onclick = () => enregistrer(creerZip(bruts), 'mineru-brut.zip');
 
