@@ -33,10 +33,11 @@ export class MinerU {
     return j.data;
   }
   // docs : [{ nom, fichier, pages: '3-9,12' | '' }]. Renvoie le numéro du lot.
-  async envoyer(docs, dire) {
+  async envoyer(docs, dire, formats = []) {
     dire('Préparation de l’envoi…');
     const d = await this.json('/demande', { method: 'POST', headers: { ...this.tete, 'content-type': 'application/json' }, body: JSON.stringify({
       model_version: 'vlm', enable_formula: true, enable_table: true,
+      ...(formats.length && { extra_formats: formats }),
       files: docs.map((x, i) => ({ name: x.nom, is_ocr: true, data_id: 'd' + i, ...(x.pages && { page_ranges: x.pages }) })) }) });
     for (const [i, x] of docs.entries()) {
       dire(`Envoi de ${x.nom} (${i + 1} sur ${docs.length})…`);

@@ -2,8 +2,8 @@
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Transforme des PDF et des photos de cours en texte Markdown, formules et figures comprises.">
-<title>Cours en Markdown</title>
+<meta name="description" content="Transforme des PDF et des photos de cours, dans toutes les matières, en texte Markdown. Formules, tableaux et figures compris.">
+<title>Vos cours en texte</title>
 <style>
 @font-face{font-family:"CMU Serif";src:url(polices/cmu-serif.woff2);font-display:swap}
 @font-face{font-family:"CMU Serif";font-weight:700;src:url(polices/cmu-serif-gras.woff2);font-display:swap}
@@ -43,7 +43,10 @@ a{color:var(--bleu)}
 .depot strong{font-size:20px;overflow-wrap:anywhere}
 .depot span{color:var(--doux)}
 .depot input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.options{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;margin-block:20px}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px 32px;margin-block:12px 20px}
+h3{font-size:21px;margin:22px 0 4px}
+.aide{margin:4px 0 0;color:var(--doux);font-size:16px}
+#autres{display:contents}
 .options input#pages{width:9em;margin-left:8px}
 #etat{font-weight:600;min-height:1.5em;margin-block:16px 8px}
 #barre{height:14px;border-radius:7px;overflow:hidden;background:var(--trait)}
@@ -66,11 +69,12 @@ small{color:var(--doux);font-size:16px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header class="bande"><div class="entree">
-<div><h1>Vos cours de maths, en texte</h1>
-<p>Donnez un PDF ou des photos. Vous récupérez le texte en Markdown, avec les formules en LaTeX et les figures.</p></div>
+<div><h1>Tous vos cours, en texte</h1>
+<p>Histoire, droit, biologie, maths… Donnez un PDF ou des photos, et récupérez le texte, avec les tableaux, les figures et même les formules.</p></div>
 <div class="dessin" aria-hidden="true">
-<div class="feuille">Soit la matrice<br><math display="block"><mi mathvariant="normal" class="it">A</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>3</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></div>
-<div class="code">Soit la matrice
+<div class="feuille">La Bastille tombe en 1789.<br>Et en maths, soit la matrice<br><math display="block"><mi mathvariant="normal" class="it">A</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>3</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></div>
+<div class="code">La Bastille tombe en 1789.
+Et en maths, soit la matrice
 <b>$$</b> A = \begin{pmatrix} 1 &amp; 2 \\ 0 &amp; 3 \end{pmatrix} <b>$$</b></div>
 </div></div></header>
 
@@ -81,21 +85,33 @@ small{color:var(--doux);font-size:16px}
 <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h17l9 9v29H12z"/><path d="M29 5v9h9M25 35V22M19 27l6-6 6 6"/></svg>
 <strong id="choix">Choisir des PDF ou des photos</strong><span id="detail">Plusieurs fichiers à la fois, c’est possible</span>
 <input type="file" id="fichiers" accept="application/pdf,image/*" multiple></label>
-<div class="options"><label>Pages à lire <input id="pages" placeholder="toutes"></label>
-<label><input type="checkbox" id="entetes">Garder les en-têtes et pieds de page</label></div>
+<h3>Options</h3>
+<div class="options">
+<div><label for="pages">Pages à lire</label> <input id="pages" placeholder="toutes">
+<p class="aide">Par exemple <b>3-9, 12</b>. Laissez vide pour tout lire. Avec un seul PDF à la fois.</p></div>
+<div><label><input type="checkbox" id="entetes">Garder les en-têtes et pieds de page</label>
+<p class="aide">Les titres répétés en haut et en bas de chaque page, et les numéros imprimés. Inutiles la plupart du temps.</p></div>
+</div>
+<h3>Recevoir aussi en</h3>
+<p class="aide">Vous avez toujours le Markdown (.md), un texte simple avec les formules écrites en LaTeX. Les formats ci-dessous sont faits directement par MinerU : ils n’ont ni les numéros de page ajoutés par ce site, ni les passages oubliés.</p>
+<div class="options">
+<div><label><input type="checkbox" id="f-docx">Word (.docx)</label><p class="aide">Pour ouvrir et modifier dans Word, Pages ou Google Docs.</p></div>
+<div><label><input type="checkbox" id="f-html">Page web (.html)</label><p class="aide">Pour lire dans un navigateur.</p></div>
+<div><label><input type="checkbox" id="f-latex">LaTeX (.tex)</label><p class="aide">Pour Overleaf ou un autre éditeur LaTeX.</p></div>
+</div>
 <button id="go" class="fort">Convertir</button>
 <p id="etat" role="status"></p>
 <div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
 <div id="telecharger" hidden><button id="dl" class="fort">Télécharger le texte (.md)</button>
 <button id="zip" hidden>Avec les figures (.zip)</button>
-<button id="brut" hidden>Résultat brut de MinerU</button></div>
+<button id="brut" hidden>Résultat brut de MinerU</button><span id="autres"></span></div>
 <textarea id="sortie" aria-label="Texte converti" placeholder="Le texte converti apparaît ici."></textarea>
 </div></section>
 
 <section class="bande"><div>
 <h2>Bon à savoir</h2>
 <div class="savoir">
-<div><h3>Relisez les formules</h3><p>Un passage oublié est ajouté en photo, mais une formule peut être mal lue, surtout les petites matrices.</p></div>
+<div><h3>Relisez toujours</h3><p>Un passage oublié est ajouté en photo, mais un mot ou une formule peut être mal lu.</p></div>
 <div><h3>Vos fichiers voyagent</h3><p>La lecture est faite par <a href="https://mineru.net">MinerU</a>, sur ses serveurs en Chine. N’envoyez rien de confidentiel.</p></div>
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
@@ -116,10 +132,10 @@ small{color:var(--doux);font-size:16px}
 <button id="lien" type="button" hidden>Copier le lien sans réglages</button>
 <p id="verdict" role="status"></p>
 </details>
-<p><small>MinerU, version 6</small></p></section>
+<p><small>MinerU, version 8</small></p></section>
 </main>
 <script type="module">
-import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=4';
+import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=7';
 import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
 import { creerZip } from './zip.js?v=25';
 import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
@@ -129,7 +145,8 @@ const etat = t => { $('etat').textContent = t; };
 const lire = (c, d) => { try { return JSON.parse(localStorage.getItem('mineru-' + c)) ?? d; } catch { return d; } };
 const garder = (c, v) => { try { v == null ? localStorage.removeItem('mineru-' + c) : localStorage.setItem('mineru-' + c, JSON.stringify(v)); } catch {} };
 const avancer = p => { $('barre').hidden = p == null; $('barre').firstElementChild.style.width = Math.round(100 * (p || 0)) + '%'; $('barre').setAttribute('aria-valuenow', Math.round(100 * (p || 0))); };
-let figures = [], bruts = [];
+let figures = [], bruts = [], autres = [];
+const FORMATS = { docx: 'Word', html: 'Page web', latex: 'LaTeX' };
 
 // Un lien « #relais=… » règle le site tout seul. La clé et le mot de passe déjà gardés ne partent jamais vers un autre relais.
 const recu = /^#relais=([a-z0-9-]+(?:\.[a-z0-9-]+)*\.workers\.dev)$/i.exec(location.hash)?.[1];
@@ -145,6 +162,7 @@ $('entetes').checked = lire('entetes', false);
 $('entetes').onchange = () => garder('entetes', $('entetes').checked);
 $('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', false));
 $('lien').hidden = !lire('cachee', false);
+for (const f in FORMATS) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => garder('f-' + f, $('f-' + f).checked); }
 for (const c of ['relais', 'cle', 'mot']) $(c).onchange = () => garder(c, $(c).value.trim());
 
 // Safari n'accepte la copie que si elle part du geste lui-même : la promesse est donnée tout de suite.
@@ -206,6 +224,12 @@ function montrer(texte) {
   $('telecharger').hidden = !texte;
   $('zip').hidden = !figures.length;
   $('brut').hidden = !bruts.length;
+  $('autres').replaceChildren(...Object.entries(FORMATS).filter(([f]) => autres.some(a => a.format === f)).map(([f, titre]) => {
+    const b = document.createElement('button'), l = autres.filter(a => a.format === f);
+    b.textContent = `Télécharger en ${titre}`;
+    b.onclick = () => l.length === 1 ? enregistrer(new Blob([l[0].octets]), l[0].nom) : enregistrer(creerZip(l), f + '.zip');
+    return b;
+  }));
 }
 montrer(lire('texte', ''));
 $('sortie').oninput = () => garder('texte', $('sortie').value);
@@ -227,6 +251,8 @@ async function suivre(lot) {
   const textes = [], rates = [];
   figures = [];
   bruts = [];
+  autres = [];
+  const absents = new Set();
   let pages = 0, sansPages = false, oublis = 0;
   const nonVerifies = [];
   for (const [i, d] of lot.docs.entries()) {
@@ -235,6 +261,12 @@ async function suivre(lot) {
     etat(`Téléchargement du résultat de ${d.cle}…`);
     const contenu = await s.resultat(x.full_zip_url);
     bruts.push(...Object.entries(contenu).filter(([f]) => /content_list\.json$|\.md$/.test(f)).map(([f, o]) => ({ nom: `${d.cle}/${f.split('/').pop()}`, octets: o })));
+    for (const f of lot.formats || []) {
+      const motif = { docx: /\.docx$/i, html: /\.html?$/i, latex: /(\.tex|latex[^/]*\.zip|tex\.zip)$/i }[f];
+      const trouves = Object.keys(contenu).filter(n => motif.test(n));
+      if (!trouves.length) absents.add(FORMATS[f]);
+      for (const [k, n] of trouves.entries()) autres.push({ format: f, nom: `${d.cle}${k ? '-' + (k + 1) : ''}.${n.split('.').pop().toLowerCase()}`, octets: contenu[n] });
+    }
     const liste = lireListe(contenu) || undefined;
     if (liste) try {
       const f = await fichierGarde(i);
@@ -258,6 +290,8 @@ async function suivre(lot) {
   const min = (Date.now() - lot.debut) / 60000;
   etat((textes.length ? `Terminé : ${pages} page(s) en ${min < 1.5 ? Math.round(min * 60) + ' s' : Math.round(min) + ' min'}. ${figures.length} image(s).${figures.length ? ' Prenez le .zip pour les avoir, avant de fermer la page.' : ''}` : 'Rien n’a pu être converti.') +
     (oublis ? ` ${oublis} passage(s) oublié(s) par MinerU ajouté(s) en photo, à recopier.` : '') + (nonVerifies.length ? ` Oublis non vérifiés pour ${nonVerifies.join(', ')}.` : '') +
+    (absents.size ? ` MinerU n’a pas fourni : ${[...absents].join(', ')}.` : '') +
+    (autres.length ? ' Téléchargez les autres formats avant de fermer la page.' : '') +
     (sansPages ? ' MinerU n’a pas donné les numéros de page.' : '') + (rates.length ? ` Échec : ${rates.join(' ; ')}.` : ''));
 }
 
@@ -300,8 +334,9 @@ $('go').onclick = () => lancer(async () => {
   }
   await fermerPdf();
   avancer(0.02);
-  const debut = Date.now(), id = await service().envoyer(docs.map(d => ({ nom: d.nom, fichier: d.fichier, pages: d.voulues?.join(',') || '' })), etat);
-  const lot = { id, debut, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
+  const formats = Object.keys(FORMATS).filter(f => $('f-' + f).checked);
+  const debut = Date.now(), id = await service().envoyer(docs.map(d => ({ nom: d.nom, fichier: d.fichier, pages: d.voulues?.join(',') || '' })), etat, formats);
+  const lot = { id, debut, formats, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
   garder('lot', lot);
   await garderFichiers(docs.map(d => d.fichier));
   await suivre(lot);
