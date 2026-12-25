@@ -4,7 +4,7 @@
 <p>Cette page fait lire 6 morceaux de cours à MinerU, directement sur l’appareil. Le premier lancement télécharge environ 1,1 Go : faites-le en Wi-Fi et gardez la page ouverte.</p>
 <p><button id="go">Lancer l’essai</button><button id="copier" class="s">Copier le résultat</button><button id="effacer" class="s">Supprimer ce modèle</button></p>
 <p id="etat" role="status">Prêt.</p><pre id="sortie"></pre>
-<p><small>Essai MinerU, version 1. La page se recharge une fois toute seule au milieu, c’est normal.</small></p>
+<p><small>Essai MinerU, version 2. La page se recharge une fois toute seule au milieu, c’est normal.</small></p>
 <script type="module">
 const $ = id => document.getElementById(id), CLE = 'essai-mineru', COFFRE = 'essai-mineru';
 const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)); } catch { return null; } }, garder = v => localStorage.setItem(CLE, JSON.stringify(v));
@@ -21,7 +21,7 @@ function travailler(role, plus = {}) {
   $('go').disabled = $('effacer').disabled = true;
   e.phase = role; e.actif = true; garder(e);
   return new Promise((ok, echec) => {
-    const w = new Worker('travail.js?v=1', { type: 'module' });
+    const w = new Worker('travail.js?v=2', { type: 'module' });
     w.onerror = x => echec(new Error(x.message || 'le programme ne s’est pas chargé'));
     let suite = Promise.resolve();
     w.onmessage = ({ data: m }) => {
@@ -42,7 +42,7 @@ const rater = x => { noter('ERREUR ' + x.message); finir('Erreur : ' + x.message
 
 $('go').onclick = async () => {
   e = { phase: 'voir', journal: [], textes: [], tailles: [] };
-  noter(`Essai version 1, ${navigator.userAgent.match(/Version\/[\d.]+|Chrome\/\d+/)?.[0] || ''}`);
+  noter(`Essai version 2, ${navigator.userAgent.match(/Version\/[\d.]+|Chrome\/\d+/)?.[0] || ''}`);
   etat('Préparation…');
   try { await navigator.storage.persist?.(); await travailler('voir'); e.phase = 'entre'; e.actif = false; garder(e); location.reload(); } catch (x) { rater(x); }
 };

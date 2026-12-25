@@ -1,52 +1,85 @@
-"""Prépare MinerU2.5-Pro (moonbox-dev, int4) pour l'essai dans Safari : l'encodeur visuel en 8 étapes, le reste entier.
-Seuls les plans sont écrits ici ; les poids restent dans les fichiers d'origine, retrouvés par leur position.
+"""Reconstruit les plans de MinerU2.5-Pro (moonbox-dev, int4) avec les opérations groupées que Safari supporte bien.
+Les poids restent dans les fichiers d'origine, retrouvés par leur position (vision : lus avec +128, voir travail.js).
 Usage : python3 couper_mineru.py dossier_int4 ../essai"""
-import re, sys
-import onnx
-from onnx import helper as H, shape_inference
-src, dst, N = sys.argv[1], sys.argv[2], 8
+import sys
+import numpy as np, onnx
+from onnx import helper as H, numpy_helper as nh, TensorProto as T
+src, dst = sys.argv[1], sys.argv[2]
+MS = "com.microsoft"
 
-def sortir(m, nom, brut):
-    """Remplace les gros poids par leur position dans le fichier d'origine."""
-    for t in m.graph.initializer:
-        if len(t.raw_data) >= 4096:
-            o, n = brut.find(t.raw_data), len(t.raw_data)
-            assert o >= 0
-            t.ClearField("raw_data"); t.data_location = onnx.TensorProto.EXTERNAL; del t.external_data[:]
-            for k, v in (("location", nom), ("offset", o), ("length", n)):
-                e = t.external_data.add(); e.key, e.value = k, str(v)
-    return m
+class Plan:
+    def __init__(s, brut): s.n, s.i, s.brut, s.vus = [], [], brut, set()
+    def op(s, t, ent, nb=1, dom=None, **a):
+        o = [f"t{len(s.n)}_{k}" for k in range(nb)]; s.n.append(H.make_node(t, ent, o, domain=dom, **a)); return o[0] if nb == 1 else o
+    def mettre(s, nom, a):
+        if nom not in s.vus: s.vus.add(nom); s.i.append(nh.from_array(a, nom))
+        return nom
+    def dehors(s, nom, type_, dims, fichier, o, n):
+        if nom in s.vus: return nom
+        s.vus.add(nom); t = T(name=nom, data_type=type_, dims=dims, data_location=T.EXTERNAL)
+        for k, v in (("location", fichier), ("offset", o), ("length", n)):
+            e = t.external_data.add(); e.key, e.value = k, str(v)
+        s.i.append(t); return nom
+    def finir(s, f, ent, sor):
+        m = H.make_model(H.make_graph(s.n, "g", [H.make_tensor_value_info(*x) for x in ent], [H.make_tensor_value_info(*x) for x in sor], s.i),
+                         opset_imports=[H.make_opsetid("", 17), H.make_opsetid(MS, 1)], ir_version=8)
+        with open(f, "wb") as h: h.write(m.SerializeToString())
 
-def ecrire(m, f):
-    with open(f, "wb") as h: h.write(m.SerializeToString())
+def lire(f):
+    b = open(f"{src}/{f}.onnx", "rb").read(); return b, {t.name: t for t in onnx.load_from_string(b).graph.initializer}
 
-brut = open(f"{src}/vision.onnx", "rb").read()
-m = onnx.load_from_string(brut); g = m.graph; nodes = list(g.node)
-def couche(n):
-    r = re.search(r"blocks\.(\d+)\.?/?", n.name + " " + " ".join(n.output)); return int(r[1]) if r else None
-nb = max(c for c in map(couche, nodes) if c is not None) + 1
-prod = {o: i for i, n in enumerate(nodes) for o in n.output}; part = [0] * len(nodes)
-for i, n in enumerate(nodes):
-    amont = max([part[prod[x]] for x in n.input if x in prod] or [0]); c = couche(n)
-    part[i] = max(amont, c * N // nb) if c is not None else amont
-for i in reversed(range(len(nodes))):  # un poids sans couche va avec le calcul qui s'en sert
-    if couche(nodes[i]) is None and not any(x in prod for x in nodes[i].input):
-        s = [part[j] for j, n in enumerate(nodes) if set(nodes[i].output) & set(n.input)]
-        if s and nodes[i].op_type in ("DequantizeLinear", "Constant"): part[i] = min(s)
-inits = {t.name: t for t in g.initializer}
-petit = onnx.load_from_string(brut); sortir(petit, "x", brut)
-ty = {v.name: v for v in list(shape_inference.infer_shapes(petit).graph.value_info) + list(g.input) + list(g.output)}
-sorties = [o.name for o in g.output]
-for k in range(N):
-    ns = [n for i, n in enumerate(nodes) if part[i] == k]; faits = {o for n in ns for o in n.output}
-    ent = list(dict.fromkeys(x for n in ns for x in n.input if x and x not in inits and x not in faits))
-    apres = {x for i, n in enumerate(nodes) if part[i] > k for x in n.input}
-    out = [o for n in ns for o in n.output if o in apres or o in sorties]
-    val = lambda x: H.make_tensor_value_info(x, ty[x].type.tensor_type.elem_type, None)
-    mm = H.make_model(H.make_graph(ns, f"p{k}", list(map(val, ent)), list(map(val, out)),
-        [inits[x] for x in dict.fromkeys(x for n in ns for x in n.input) if x in inits]), opset_imports=m.opset_import, ir_version=m.ir_version)
-    ecrire(sortir(mm, "vision.onnx", brut), f"{dst}/voir-{k+1}.onnx"); print(k + 1, len(ns), ent, out)
-brut = open(f"{src}/decoder.onnx", "rb").read()
-ecrire(sortir(onnx.load_from_string(brut), "decoder.onnx", brut), f"{dst}/ecrire.onnx")
-brut = open(f"{src}/embed.onnx", "rb").read()
-for t in onnx.load_from_string(brut).graph.initializer: print(t.name, t.dims, "position", brut.find(t.raw_data), len(t.raw_data))
+# ——— Voir : 32 couches en 8 étapes
+b, I = lire("vision"); arr = lambda n: nh.to_array(I[n])
+def lin(p, x, nom, lignes=None, biais=True):  # l'échelle porte sur les colonnes : on l'applique à l'entrée
+    q = I[nom + ".weight_q8"]; N, K = q.dims; a, z = lignes or (0, N); N = z - a; s = f"{nom}.{a}"
+    x = p.op("Mul", [x, p.mettre(nom + ".s", arr(nom + ".weight_q8_scale"))])
+    w = p.dehors(s + ".q", T.UINT8, [N, K // 32, 32], "vision", b.find(q.raw_data) + a * K, N * K)
+    u = p.dehors(f"uns{N*K//32}", T.FLOAT, [N * K // 32], "uns", 0, N * K // 8)
+    x = p.op("MatMulNBits", [x, w, u], dom=MS, K=K, N=N, bits=8, block_size=32)
+    return p.op("Add", [x, p.mettre(s + ".b", arr(nom + ".bias")[a:z])]) if biais else x
+def ln(p, x, nom): return p.op("LayerNormalization", [x, p.mettre(nom + ".w", arr(nom + ".weight")), p.mettre(nom + ".b", arr(nom + ".bias"))], axis=-1, epsilon=1e-6)
+F = T.FLOAT
+for k in range(8):
+    p = Plan(b); x = "x"
+    if k == 0:
+        w = I["v.patch_embed.proj.weight_q8"]; ech = arr("v.patch_embed.proj.weight_q8_scale")
+        x = p.op("MatMul", ["x", p.dehors("carres", F, [1176, 1280], "carres", 0, 1176 * 1280 * 4)])
+        with open(f"{dst}/carres.bin", "wb") as h: h.write((np.array(b.find(w.raw_data), np.int32).tobytes() + ech.astype(np.float32).tobytes()))
+    for c in range(4 * k, 4 * k + 4):
+        v = f"v.blocks.{c}."; y = ln(p, x, v + "norm1")
+        q, cle, val = (lin(p, y, v + "attn.qkv", (1280 * j, 1280 * j + 1280)) for j in range(3))
+        q, cle = (p.op("RotaryEmbedding", [z, "pos", "cos", "sin"], dom=MS) for z in (q, cle))
+        y = p.op("MultiHeadAttention", [q, cle, val], dom=MS, num_heads=16)
+        x = p.op("Add", [x, lin(p, y, v + "attn.proj")])
+        y = lin(p, ln(p, x, v + "norm2"), v + "mlp.fc1")
+        y = p.op("Mul", [y, p.op("Sigmoid", [p.op("Mul", [y, p.mettre("c", np.array(1.702, np.float32))])])])
+        x = p.op("Add", [x, lin(p, y, v + "mlp.fc2")])
+    if k == 7:
+        x = p.op("Reshape", [ln(p, x, "v.merger.ln_q"), p.mettre("forme", np.array([1, -1, 5120], np.int64))])
+        x = lin(p, p.op("Gelu", [lin(p, x, "v.merger.mlp.0")], dom=MS), "v.merger.mlp.2")
+    p.n[-1].output[0] = "y"
+    p.finir(f"{dst}/voir-{k+1}.onnx", [("x", F, [1, None, 1280 if k else 1176]), ("pos", T.INT64, [1, None]), ("cos", F, [None, 40]), ("sin", F, [None, 40])], [("y", F, [1, None, None])])
+
+# ——— Écrire : 24 couches
+b, I = lire("decoder"); p = Plan(b)
+def nb(x, nom, K, N, biais=None):
+    e = [p.dehors(nom + s, I[nom + s].data_type, list(I[nom + s].dims), "decoder", b.find(I[nom + s].raw_data), len(I[nom + s].raw_data)) for s in ("_Q4", "_scales", "_zero_points")]
+    x = p.op("MatMulNBits", [x, *e], dom=MS, K=K, N=N, bits=4, block_size=32)
+    return p.op("Add", [x, p.mettre(biais, arr(biais))]) if biais else x
+rms = lambda x, n: p.op("SimplifiedLayerNormalization", [x, p.mettre(n, arr(n))], axis=-1, epsilon=1e-6, stash_type=1)
+x = "x"; ent = [("x", F, [1, None, 896]), ("pos", T.INT64, [1, None]), ("cos", F, [None, 32]), ("sin", F, [None, 32]), ("fin", T.INT32, [1]), ("total", T.INT32, [])]; sor = [("logits", F, [1, None, 151936])]
+for c in range(24):
+    l = f"/layers.{c}/"; t = "/Transpose_output_0__folded"; m = f"lm.layers.{c}."
+    y = rms(x, m + "input_layernorm.weight")
+    q, k, v = (nb(y, f"{l}self_attn/{z}_proj{t}", 896, n, f"{m}self_attn.{z}_proj.bias") for z, n in (("q", 896), ("k", 128), ("v", 128)))
+    q, k = (p.op("RotaryEmbedding", [z, "pos", "cos", "sin"], dom=MS) for z in (q, k))
+    p.n.append(H.make_node("GroupQueryAttention", [q, k, v, f"passe.{c}.k", f"passe.{c}.v", "fin", "total"], [f"a{c}", f"suite.{c}.k", f"suite.{c}.v"], domain=MS, num_heads=14, kv_num_heads=2))
+    x = p.op("Add", [x, nb(f"a{c}", f"{l}self_attn/o_proj{t}", 896, 896)])
+    y = rms(x, m + "post_attention_layernorm.weight")
+    g, u = nb(y, f"{l}mlp/gate_proj{t}", 896, 4864), nb(y, f"{l}mlp/up_proj{t}", 896, 4864)
+    x = p.op("Add", [x, nb(p.op("Mul", [p.op("Mul", [g, p.op("Sigmoid", [g])]), u]), f"{l}mlp/down_proj{t}", 4864, 896)])
+    for z in "kv":
+        ent.append((f"passe.{c}.{z}", F, [1, 2, None, 64])); sor.append((f"suite.{c}.{z}", F, [1, 2, None, 64]))
+s = [p.mettre(n, np.array([v], np.int64)) for n, v in (("d", -1), ("f", 2**31 - 1), ("axe", 1))]
+nb(p.op("Slice", [rms(x, "lm.norm.weight"), *s]), "/head/Transpose_output_0__folded", 896, 151936); p.n[-1].output[0] = "logits"
+p.finir(f"{dst}/ecrire.onnx", ent, sor)
