@@ -3,7 +3,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Transforme des PDF et des photos de cours, dans toutes les matières, en texte Markdown. Formules, tableaux et figures compris.">
-<title>Vos cours en texte</title>
+<title>Vos cours, remis au propre</title>
 <style>
 @font-face{font-family:"CMU Serif";src:url(polices/cmu-serif.woff2);font-display:swap}
 @font-face{font-family:"CMU Serif";font-weight:700;src:url(polices/cmu-serif-gras.woff2);font-display:swap}
@@ -101,7 +101,7 @@ small{color:var(--doux);font-size:16px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
 <header class="bande"><div class="entree">
-<div><h1>Tous vos cours, en texte</h1>
+<div><h1>Vos cours, remis au propre</h1>
 <p>Histoire, droit, biologie, maths… Donnez un PDF, une photo ou vos notes écrites à la main, et récupérez un texte propre, avec les tableaux, les figures et les formules.</p></div>
 <div class="dessin" role="img" aria-label="Trois pages de cours : les matrices en maths, la cellule en biologie, la Révolution française en histoire.">
 <figure><svg viewBox="0 0 300 390"><rect width="300" height="390" fill="#fff"/><path d="M0 56H300M0 82H300M0 108H300M0 134H300M0 160H300M0 186H300M0 212H300M0 238H300M0 264H300M0 290H300M0 316H300M0 342H300M0 368H300" stroke="#b9d2f3"/><path d="M34 0V390" stroke="#e2405c" stroke-width="1.5"/><g fill="#000"><text x="46" y="40" font-size="22" font-weight="700" fill="#2458c6">Les matrices</text><text x="46" y="78" font-size="15">Une matrice est un tableau</text><text x="46" y="104" font-size="15">de nombres rangés en lignes</text><text x="46" y="130" font-size="15">et en colonnes.</text><text x="92" y="190" font-size="19" font-style="italic">A =</text><path d="M140 156q-16 28 0 56M208 156q16 28 0 56" fill="none" stroke="#2458c6" stroke-width="1.6"/><text x="155" y="178" font-size="19" text-anchor="middle">1</text><text x="193" y="178" font-size="19" text-anchor="middle">2</text><text x="155" y="204" font-size="19" text-anchor="middle">0</text><text x="193" y="204" font-size="19" text-anchor="middle">3</text><text x="46" y="260" font-size="15">Son déterminant vaut :</text><text x="166" y="294" font-size="17" text-anchor="middle">1 × 3 − 2 × 0 = 3</text><text x="46" y="338" font-size="15">Il n’est pas nul, donc A</text><text x="46" y="364" font-size="15">est inversible.</text></g></svg><figcaption>Maths</figcaption></figure>
@@ -247,7 +247,7 @@ Vapeur &amp; 100 °C et plus
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 15</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 16</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
 <div class="barre-outils"><select id="quel" aria-label="Cours affiché"></select><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
@@ -420,7 +420,11 @@ async function suivre(lot) {
       const motif = { docx: /\.docx$/i, html: /\.html?$/i, latex: /(\.tex|latex[^/]*\.zip|tex\.zip)$/i }[f];
       const trouves = Object.keys(contenu).filter(n => motif.test(n));
       if (!trouves.length) absents.add(FORMATS[f]);
-      for (const [k, n] of trouves.entries()) autres.push({ format: f, nom: `${d.cle}${k ? '-' + (k + 1) : ''}.${n.split('.').pop().toLowerCase()}`, octets: contenu[n] });
+      for (const [k, n] of trouves.entries()) {
+        let octets = contenu[n];
+        if (f === 'docx') try { octets = (await (await import('./word.js?v=1')).reparerWord(octets)).octets; } catch (e) { console.warn('Word non réparé', e); }
+        autres.push({ format: f, nom: `${d.cle}${k ? '-' + (k + 1) : ''}.${n.split('.').pop().toLowerCase()}`, octets });
+      }
     }
     const liste = lireListe(contenu) || undefined;
     const garde = await fichierGarde(i), estPdf = /\.pdf$/i.test(d.nom) || garde?.type === 'application/pdf';
