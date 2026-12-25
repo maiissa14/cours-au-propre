@@ -196,23 +196,24 @@ Vapeur &amp; 100 °C et plus
 <div><label><input type="checkbox" id="entetes">Garder les en-têtes et pieds de page</label>
 <p class="aide">Les titres répétés en haut et en bas de chaque page, et les numéros imprimés. Inutiles la plupart du temps.</p></div>
 </div>
-<h3>Recevoir aussi en</h3>
-<p class="aide">Vous avez toujours le Markdown (.md), un texte simple avec les formules écrites en LaTeX. Les formats ci-dessous sont faits directement par MinerU : ils n’ont ni les numéros de page ajoutés par ce site, ni les passages oubliés.</p>
+<h3>Que voulez-vous recevoir ?</h3>
+<p class="aide">Cochez un ou plusieurs formats.</p>
 <div class="options">
-<div><label><input type="checkbox" id="f-docx">Word (.docx)</label><p class="aide">Pour ouvrir et modifier dans Word, Pages ou Google Docs.</p></div>
-<div><label><input type="checkbox" id="f-html">Page web (.html)</label><p class="aide">Pour lire dans un navigateur.</p></div>
+<div><label><input type="checkbox" id="f-pdf">PDF</label><p class="aide">Vos pages, avec le même aspect, et le texte que l’on peut chercher et copier.</p></div>
+<div><label><input type="checkbox" id="f-md">Markdown (.md)</label><p class="aide">Un texte simple, avec les formules écrites en LaTeX.</p></div>
+<div><label><input type="checkbox" id="f-docx">Word (.docx)</label><p class="aide">Pour modifier dans Word, Pages ou Google Docs.</p></div>
 <div><label><input type="checkbox" id="f-latex">LaTeX (.tex)</label><p class="aide">Pour Overleaf ou un autre éditeur LaTeX.</p></div>
+<div><label><input type="checkbox" id="f-html">Page web (.html)</label><p class="aide">Pour lire dans un navigateur.</p></div>
 </div>
+<p class="aide">Word, LaTeX et page web se cochent avant de convertir. Ils sont faits par MinerU, sans les numéros de page ni les passages oubliés.</p>
 <button id="go" class="fort">Convertir</button>
 <p id="etat" role="status"></p>
 <div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
 <div id="telecharger" hidden>
-<button id="pdf" class="fort gros">Télécharger le PDF</button>
-<p class="aide" id="pdf-aide">Vos pages, telles quelles. Vous pouvez y chercher et copier le texte.</p>
-<details id="plus"><summary>Autres formats</summary>
-<div class="boutons"><button id="dl">Texte (.md)</button>
-<button id="zip" hidden>Texte et figures (.zip)</button>
-<button id="voir">PDF recomposé, style LaTeX</button><span id="autres"></span></div>
+<button id="tout" class="fort gros">Télécharger</button>
+<details id="plus"><summary>Voir le texte et les figures</summary>
+<div class="boutons"><button id="zip" hidden>Texte et figures (.zip)</button>
+<button id="voir">PDF recomposé, style LaTeX</button></div>
 <textarea id="sortie" aria-label="Texte converti"></textarea>
 </details>
 </div>
@@ -244,7 +245,7 @@ Vapeur &amp; 100 °C et plus
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 13</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 14</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
 <div class="barre-outils"><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
@@ -278,7 +279,14 @@ $('entetes').checked = lire('entetes', false);
 $('entetes').onchange = () => garder('entetes', $('entetes').checked);
 $('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', false));
 $('lien').hidden = !lire('cachee', false);
-for (const f in FORMATS) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => garder('f-' + f, $('f-' + f).checked); }
+const coche = f => $('f-' + f).checked;
+for (const f of ['pdf', 'md', 'docx', 'latex', 'html']) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => { garder('f-' + f, coche(f)); majBouton(); }; }
+function majBouton() {
+  const l = [['pdf', 'PDF', sources.length], ['md', 'Markdown', true], ['docx', 'Word', 1], ['latex', 'LaTeX', 1], ['html', 'page web', 1]]
+    .filter(([f, , possible]) => coche(f) && possible && (f === 'pdf' || f === 'md' || autres.some(a => a.format === f))).map(x => x[1]);
+  $('tout').textContent = l.length ? `Télécharger : ${l.join(', ')}` : 'Cochez un format ci-dessus';
+  $('tout').disabled = !l.length;
+}
 for (const c of ['relais', 'cle', 'mot']) $(c).onchange = () => garder(c, $(c).value.trim());
 
 // Safari n'accepte la copie que si elle part du geste lui-même : la promesse est donnée tout de suite.
@@ -374,15 +382,8 @@ function montrer(texte) {
   $('sortie').value = texte;
   $('telecharger').hidden = !texte;
   $('zip').hidden = !figures.length;
-  $('pdf').hidden = $('pdf-aide').hidden = !sources.length;
-  $('pdf').textContent = new Set(sources.map(x => x.cours)).size > 1 ? 'Télécharger les PDF (.zip)' : 'Télécharger le PDF';
   if (!sources.length) $('plus').open = true; // après une actualisation, il ne reste que le texte
-  $('autres').replaceChildren(...Object.entries(FORMATS).filter(([f]) => autres.some(a => a.format === f)).map(([f, titre]) => {
-    const b = document.createElement('button'), l = autres.filter(a => a.format === f);
-    b.textContent = `Télécharger en ${titre}`;
-    b.onclick = () => l.length === 1 ? enregistrer(new Blob([l[0].octets]), l[0].nom) : enregistrer(creerZip(l), f + '.zip');
-    return b;
-  }));
+  majBouton();
 }
 montrer(lire('texte', ''));
 $('sortie').oninput = () => garder('texte', $('sortie').value);
@@ -471,6 +472,7 @@ function nommer(nom, docs) {
 
 $('go').onclick = () => lancer(async () => {
   service();
+  if (!['pdf', 'md', 'docx', 'latex', 'html'].some(coche)) throw new Error('Cochez au moins un format à recevoir.');
   const demande = $('pages').value.trim(), choix = choisis.length > 1 ? groupe() : 'plusieurs';
   if (!choisis.length) throw new Error('choisissez d’abord un PDF ou des images.');
   if (demande && choisis.length > 1) throw new Error('« Pages à lire » ne marche qu’avec un seul PDF à la fois.');
@@ -506,11 +508,6 @@ function enregistrer(blob, nom) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const octets = t => new TextEncoder().encode(t);
-$('dl').onclick = () => {
-  const l = documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(pourCours(d.texte)) }));
-  if (l.length === 1) enregistrer(new Blob([l[0].octets], { type: 'text/markdown' }), l[0].nom);
-  else enregistrer(creerZip(l), 'textes.zip');
-};
 $('zip').onclick = () => enregistrer(creerZip([...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(d.texte) })), ...figures]), 'texte-et-figures.zip');
 
 $('voir').onclick = async () => {
@@ -528,19 +525,24 @@ $('voir').onclick = async () => {
 $('fermer').onclick = () => { $('apercu').hidden = true; document.body.style.overflow = ''; };
 $('imprimer').onclick = () => window.print();
 
-$('pdf').onclick = async () => {
-  const bouton = $('pdf'), titre = bouton.textContent;
+// Un seul bouton : tout ce qui est coché, dans un .zip s'il y a plusieurs fichiers.
+$('tout').onclick = async () => {
+  const bouton = $('tout'), titre = bouton.textContent;
   bouton.disabled = true;
-  bouton.textContent = 'Préparation du PDF…';
+  bouton.textContent = 'Préparation…';
   try {
-    const { pdfIdentique } = await import('./copie.js?v=13');
     const l = [];
-    for (const cours of new Set(sources.map(x => x.cours))) l.push({ nom: cours + '.pdf', octets: await pdfIdentique(sources.filter(x => x.cours === cours)) });
-    if (l.length === 1) enregistrer(new Blob([l[0].octets], { type: 'application/pdf' }), l[0].nom);
-    else enregistrer(creerZip(l), 'cours-pdf.zip');
+    if (coche('pdf') && sources.length) {
+      const { pdfIdentique } = await import('./copie.js?v=14');
+      for (const cours of new Set(sources.map(x => x.cours))) l.push({ nom: cours + '.pdf', octets: await pdfIdentique(sources.filter(x => x.cours === cours)) });
+    }
+    if (coche('md')) l.push(...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(pourCours(d.texte)) })));
+    l.push(...autres.filter(a => coche(a.format)));
+    if (l.length === 1) enregistrer(new Blob([l[0].octets], { type: l[0].nom.endsWith('.pdf') ? 'application/pdf' : '' }), l[0].nom);
+    else if (l.length) enregistrer(creerZip(l), 'cours.zip');
   } catch (e) { etat('Erreur : ' + e.message); }
-  bouton.disabled = false;
   bouton.textContent = titre;
+  bouton.disabled = false;
 };
 
 // Une conversion commencée avant de fermer la page continue chez MinerU : on la récupère.
