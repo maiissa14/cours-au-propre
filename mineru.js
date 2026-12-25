@@ -82,11 +82,20 @@ export async function ouvrirZip(o) {
 
 // ——— Mise au format du site
 const texte = x => Array.isArray(x) ? x.map(texte).filter(Boolean).join('\n') : typeof x === 'string' ? x.trim() : '';
-const propre = t => compacter(nettoyer(t.replace(/\r/g, ''))).replace(/[ \t]+$/gm, '').replace(/^\\-(?=\s)/gm, '-');
+// MinerU sépare tous les chiffres : « 1 7 z » pour 17z. Après un signe ou en début de case, on recolle.
+const nombres = f => f.replace(/((?:^|[=+\-&]|\\\\)\s*)(\d(?: \d)+)(?= ?(?:[a-zA-Z]|\\(?!quad|qquad|end|begin)[a-zA-Z]))/gm, (_, o, n) => o + n.replace(/ /g, ''))
+  .replace(/\\in(?=[A-Z])/g, '\\in ');
+const formules = t => t.replace(/\$\$[\s\S]+?\$\$|(?<!\\)\$[^$]+\$/g, nombres);
+const propre = t => formules(compacter(nettoyer(t.replace(/\r/g, '').replace(/^\s*[■▪•]\s+/, '- ')))).replace(/[ \t]+$/gm, '').replace(/^\\-(?=\s)/gm, '-');
 // Les encadrés arrivent parfois dans une balise HTML, avec des signes codés (&lt; pour <).
 const deballer = t => /^\s*<div class="mineru/.test(t) ? t.replace(/^\s*<div[^>]*>\s*|\s*<\/div>\s*$/g, '')
-  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(?:0?39|x27);/g, "'").replace(/&amp;/g, '&')
   .split(/\n+/).map(l => propre(l.trim())).filter(Boolean).join('\n\n') : null;
+// Un encadré pris pour un tableau : une seule colonne. On rend le texte, un vrai tableau reste tel quel.
+const tableau = h => {
+  const lignes = [...h.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)].map(m => [...m[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map(c => c[1]));
+  return lignes.length && lignes.every(l => l.length === 1) ? deballer(`<div class="mineru">${lignes.map(l => l[0]).join('\n')}</div>`) : h.trim();
+};
 const IGNORES = ['header', 'footer', 'page_number', 'aside_text'];
 
 // Un même bloc répété, ou une matrice répétée quatre fois de suite : l'IA s'est emballée.
@@ -99,18 +108,24 @@ export function numeroter(index, voulues) {
   return i => dansTout ? i + 1 : voulues[i] ?? i + 1;
 }
 
-// zip : contenu ouvert ; renvoie { texte, figures, pages, vus }
-export function mettreEnForme(zip, { cle, nom, voulues, total, entetes }) {
+const decoder = o => new TextDecoder().decode(o);
+export function lireListe(zip) {
+  const f = Object.keys(zip).find(f => /(^|_)content_list\.json$/.test(f.split('/').pop()));
+  return f && JSON.parse(decoder(zip[f]));
+}
+export const numeros = (liste, voulues) => numeroter(liste.map(b => b.page_idx ?? 0), voulues);
+
+// zip : contenu ouvert ; renvoie { texte, figures, pages }
+export function mettreEnForme(zip, { cle, nom, voulues, total, entetes }, blocs = lireListe(zip)) {
   const entete = `<!-- ${cle} : ${nom.replace(/--+/g, '-')} -->\n`;
-  const fichiers = Object.keys(zip), decoder = f => new TextDecoder().decode(zip[f]);
-  const liste = fichiers.find(f => /(^|_)content_list\.json$/.test(f.split('/').pop()));
-  if (!liste) {
+  const fichiers = Object.keys(zip);
+  if (!blocs) {
     const md = fichiers.find(f => /\.md$/.test(f));
     if (!md) throw new Error(`Aucun texte dans le résultat de ${nom}.`);
-    return { texte: entete + propre(decoder(md)), figures: [], pages: 0, sansPages: true };
+    return { texte: entete + propre(decoder(zip[md])), figures: [], pages: 0, sansPages: true };
   }
-  const blocs = JSON.parse(decoder(liste)), figures = [], pages = new Map(), compte = {};
-  const page = numeroter(blocs.map(b => b.page_idx ?? 0), voulues);
+  const figures = [], pages = new Map(), compte = {};
+  const page = numeros(blocs, voulues);
   for (const n of voulues || Array.from({ length: total || 0 }, (_, i) => i + 1)) pages.set(n, []);
   const image = (b, n, legende) => {
     const f = b.img_path && fichiers.find(x => x === b.img_path || x.endsWith('/' + b.img_path.split('/').pop()) || x === b.img_path.split('/').pop());
@@ -130,16 +145,16 @@ export function mettreEnForme(zip, { cle, nom, voulues, total, entetes }) {
       r = f && !suspect(f) ? propre(`$$\n${f}\n$$`) : image(b, n, 'Calcul à recopier') || (f ? propre(`$$\n${f}\n$$`) : '[ILLISIBLE]');
     } else if (b.type === 'image' || b.type === 'chart') {
       const legende = propre(texte([b.image_caption, b.chart_caption, b.image_footnote, b.chart_footnote].filter(Boolean)));
-      r = [image(b, n, 'Figure'), legende].filter(Boolean).join('\n\n');
+      r = [image(b, n, b.oubli ? 'Passage oublié, à recopier' : 'Figure'), legende].filter(Boolean).join('\n\n');
     } else if (b.type === 'table') {
-      r = [propre(texte(b.table_caption)), b.table_body ? b.table_body.trim() : image(b, n, 'Tableau'), propre(texte(b.table_footnote))].filter(Boolean).join('\n\n');
+      r = [propre(texte(b.table_caption)), b.table_body ? tableau(b.table_body) : image(b, n, 'Tableau'), propre(texte(b.table_footnote))].filter(Boolean).join('\n\n');
     } else if (b.list_items) {
       r = (b.list_items || []).map(x => propre(texte(x))).filter(Boolean).map(x => /^([-*•]|\(?\w{1,4}[.)])\s/.test(x) ? x.replace(/^[*•]\s+/, '- ') : '- ' + x).join('\n\n') || propre(t);
     } else if (b.type === 'code') {
       r = [propre(texte(b.code_caption)), texte(b.code_body)].filter(Boolean).join('\n\n');
     } else {
       r = propre(t);
-      if (r && b.text_level) r = '#'.repeat(Math.min(6, b.text_level === 1 ? 2 : b.text_level + 1)) + ' ' + r.replace(/^#+\s*/, '').replace(/\s*\n\s*/g, ' ');
+      if (r && b.text_level) r = '#'.repeat(Math.min(6, b.text_level === 1 ? 2 : b.text_level + 1)) + ' ' + r.replace(/^(?:#+|-)\s*/, '').replace(/\s*\n\s*/g, ' ');
     }
     if (!pages.has(n)) pages.set(n, []);
     if (r) pages.get(n).push(r);

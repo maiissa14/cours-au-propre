@@ -50,9 +50,10 @@ label.large input{width:100%}
 <button id="zip" hidden>Télécharger avec les figures (.zip)</button>
 <button id="brut" hidden>Résultat brut de MinerU</button></p>
 <textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
-<p><small>MinerU, version 2</small></p>
+<p><small>MinerU, version 3</small></p>
 <script type="module">
-import { MinerU, mettreEnForme } from './mineru.js?v=2';
+import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=3';
+import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
 import { creerZip } from './zip.js?v=25';
 import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
 import { documents, pourCours } from './export.js?v=25';
@@ -123,19 +124,29 @@ async function suivre(lot) {
   const textes = [], rates = [];
   figures = [];
   bruts = [];
-  let pages = 0, sansPages = false;
+  let pages = 0, sansPages = false, oublis = 0;
+  const nonVerifies = [];
   for (const [i, d] of lot.docs.entries()) {
     const x = resultats[i];
     if (x?.state !== 'done') { rates.push(`${d.nom} (${x?.err_msg || 'échec'})`); continue; }
     etat(`Téléchargement du résultat de ${d.cle}…`);
     const contenu = await s.resultat(x.full_zip_url);
     bruts.push(...Object.entries(contenu).filter(([f]) => /content_list\.json$|\.md$/.test(f)).map(([f, o]) => ({ nom: `${d.cle}/${f.split('/').pop()}`, octets: o })));
-    const r = mettreEnForme(contenu, { ...d, entetes: lot.entetes });
+    const liste = lireListe(contenu) || undefined;
+    if (liste) try {
+      const f = await fichierGarde(i);
+      if (!f) throw new Error('fichier absent');
+      oublis += await completer(contenu, liste, numeros(liste, d.voulues), f, d.nom + f.size, /\.pdf$/i.test(d.nom) || f.type === 'application/pdf',
+        (a, b) => etat(`Recherche de passages oubliés dans ${d.cle} : page ${a} sur ${b}`));
+    } catch { nonVerifies.push(d.cle); }
+    const r = mettreEnForme(contenu, { ...d, entetes: lot.entetes }, liste);
     textes.push(r.texte);
     figures.push(...r.figures);
     pages += r.pages;
     sansPages ||= r.sansPages;
   }
+  await fermerPdf();
+  await oublierFichiers();
   const t = textes.join('\n\n');
   garder('texte', t);
   garder('lot', null);
@@ -143,6 +154,7 @@ async function suivre(lot) {
   avancer(null);
   const min = (Date.now() - lot.debut) / 60000;
   etat((textes.length ? `Terminé : ${pages} page(s) en ${min < 1.5 ? Math.round(min * 60) + ' s' : Math.round(min) + ' min'}. ${figures.length} image(s).${figures.length ? ' Prenez le .zip pour les avoir, avant de fermer la page.' : ''}` : 'Rien n’a pu être converti.') +
+    (oublis ? ` ${oublis} passage(s) oublié(s) par MinerU ajouté(s) en photo, à recopier.` : '') + (nonVerifies.length ? ` Oublis non vérifiés pour ${nonVerifies.join(', ')}.` : '') +
     (sansPages ? ' MinerU n’a pas donné les numéros de page.' : '') + (rates.length ? ` Échec : ${rates.join(' ; ')}.` : ''));
 }
 
@@ -180,6 +192,7 @@ $('go').onclick = () => lancer(async () => {
   const debut = Date.now(), id = await service().envoyer(docs.map(d => ({ nom: d.nom, fichier: d.fichier, pages: d.voulues?.join(',') || '' })), etat);
   const lot = { id, debut, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
   garder('lot', lot);
+  await garderFichiers(docs.map(d => d.fichier));
   await suivre(lot);
 });
 
