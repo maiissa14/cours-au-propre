@@ -60,6 +60,12 @@ ol{padding-left:1.4em}li{margin:14px 0}
 label.large{display:block;margin:14px 0}
 label.large input{width:100%;margin-top:6px}
 code{overflow-wrap:anywhere}
+.premiere{padding-block:22px 14px}
+.premiere details{border:2px solid var(--encre);border-radius:14px;padding:12px 18px}
+.premiere summary{font-size:21px;display:list-item;min-height:0;padding-block:6px}
+.boites{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px 40px;align-items:start}
+.boites figure{margin:14px auto 0;transform:none;max-width:360px;width:100%}
+.boites svg{display:block;width:100%;height:auto;box-shadow:0 0 0 1px #0002,0 10px 24px #0003;border-radius:3px;font-family:var(--titre)}
 small{color:var(--doux);font-size:16px}
 [hidden]{display:none!important}
 @media(max-width:720px){header{--l:26px}header p{font-size:18px}#go{width:100%}}
@@ -75,6 +81,24 @@ small{color:var(--doux);font-size:16px}
 </div></div></header>
 
 <main>
+<section class="bande premiere"><details id="reglages">
+<summary>Première ouverture du site&nbsp;?</summary>
+<p>On vous a donné un lien vers ce site ? Tapez seulement le mot de passe, plus bas.</p>
+<ol>
+<li>Créez un compte gratuit sur <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>, puis créez un <b>Worker</b> (« Hello World »).</li>
+<li><button id="copier" type="button">Copier le programme du relais</button><br>Dans Cloudflare, ouvrez <b>Edit code</b>, effacez tout, collez, puis touchez <b>Deploy</b>.</li>
+<li>Collez ici l’adresse du Worker, qui finit par <code>.workers.dev</code>.
+<label class="large">Adresse du relais <input id="relais" type="url" autocapitalize="off" autocorrect="off" placeholder="https://….workers.dev"></label></li>
+<li>Créez une clé dans <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener">votre compte MinerU</a>, puis cachez-la dans Cloudflare : dans votre Worker, <b>Settings</b>, <b>Variables and Secrets</b>, <b>Add</b>, type <b>Secret</b>, nom <code>CLE_MINERU</code>, collez la clé, puis <b>Deploy</b>.</li>
+</ol>
+<label class="large">Mot de passe (seulement si vous avez ajouté le secret <code>MOT_DE_PASSE</code>) <input id="mot" type="password" autocomplete="off"></label>
+<label class="large">Clé MinerU (seulement si elle n’est pas cachée dans Cloudflare) <input id="cle" type="password" autocomplete="off"></label>
+<button id="verifier" type="button">Enregistrer et vérifier</button>
+<button id="lien" type="button" hidden>Copier le lien sans réglages</button>
+<p id="verdict" role="status"></p>
+</details>
+</section>
+
 <section class="bande outil"><div>
 <h2>Convertir</h2>
 <label class="depot" id="depot">
@@ -107,15 +131,18 @@ small{color:var(--doux);font-size:16px}
 <section class="bande"><div>
 <details id="comment">
 <summary>Comment ça marche ?</summary>
-<p>Une photo n’est qu’une image : l’ordinateur y voit des points noirs et blancs, pas des mots. L’<b>OCR</b> (reconnaissance de caractères) est la lecture de cette image pour en retrouver le texte. Ici, c’est une intelligence artificielle, MinerU, qui lit.</p>
+<p>Une photo n’est qu’une image : l’ordinateur y voit des points, pas des mots. L’<b>OCR</b> est la lecture de cette image. Elle se fait avec des <b>boîtes</b>.</p>
+<div class="boites">
+<figure><svg viewBox="0 0 300 380" role="img" aria-label="Une page avec quatre boîtes : un titre, un paragraphe, une formule et une figure."><rect width="300" height="380" fill="#fff"/><g fill="#000"><text x="32" y="45" font-size="22" font-weight="700">Les triangles</text><text x="32" y="98" font-size="14">Dans un triangle rectangle, le carré</text><text x="32" y="120" font-size="14">du grand côté est égal à la somme</text><text x="32" y="142" font-size="14">des carrés des deux autres.</text><text x="150" y="196" font-size="19" text-anchor="middle">a² + b² = c²</text><path d="M90 340H216V246Z" fill="none" stroke="#000" stroke-width="1.6"/><path d="M204 340v-12h12" fill="none" stroke="#000"/><text x="153" y="357" font-size="14">a</text><text x="224" y="297" font-size="14">b</text><text x="138" y="286" font-size="14">c</text></g><rect x="20" y="22" width="260" height="34" fill="none" stroke="#000" stroke-width="2"/><rect x="20" y="7" width="67.0" height="15" fill="#000"/><text x="25" y="19" font-size="12" fill="#fff">1. titre</text><rect x="20" y="78" width="260" height="74" fill="none" stroke="#000" stroke-width="2"/><rect x="20" y="63" width="67.0" height="15" fill="#000"/><text x="25" y="75" font-size="12" fill="#fff">2. texte</text><rect x="60" y="174" width="180" height="32" fill="none" stroke="#000" stroke-width="2"/><rect x="60" y="159" width="81.80000000000001" height="15" fill="#000"/><text x="65" y="171" font-size="12" fill="#fff">3. formule</text><rect x="60" y="232" width="180" height="134" fill="none" stroke="#000" stroke-width="2"/><rect x="60" y="217" width="74.4" height="15" fill="#000"/><text x="65" y="229" font-size="12" fill="#fff">4. figure</text></svg><figcaption>L’IA entoure chaque zone</figcaption></figure>
 <ol>
-<li><b>Envoi.</b> Votre fichier part chez MinerU, par un petit relais qui peut garder la clé cachée.</li>
-<li><b>Repérage.</b> Sur chaque page, elle repère les zones : titres, paragraphes, tableaux, figures, formules.</li>
-<li><b>Lecture.</b> Elle lit chaque zone et écrit le texte. Les formules sont écrites en LaTeX, une façon de noter les maths avec des lettres.</li>
-<li><b>Assemblage.</b> Les morceaux sont remis dans l’ordre de lecture.</li>
-<li><b>Vérification.</b> Ce site compare chaque page avec ce qui a été lu. Un passage sauté est ajouté en photo, à sa place.</li>
+<li><b>Dessiner les boîtes.</b> L’intelligence artificielle regarde la page entière et trace un rectangle autour de chaque zone.</li>
+<li><b>Nommer chaque boîte.</b> Titre, texte, formule, tableau ou figure : elle ne lit pas une formule comme une phrase.</li>
+<li><b>Les numéroter.</b> Elle décide de l’ordre de lecture, ici de 1 à 4.</li>
+<li><b>Lire boîte par boîte.</b> Le titre devient <code>## Les triangles</code>, la formule devient <code>$a^2+b^2=c^2$</code>, et la figure est gardée en image.</li>
+<li><b>Recoller.</b> Les textes sont remis bout à bout, dans l’ordre des numéros.</li>
 </ol>
-<p>Même si votre PDF contient déjà du texte, il est relu comme une image.</p>
+</div>
+<p><b>Et si une boîte manque ?</b> Ce qui n’est dans aucune boîte n’est pas lu. Ce site cherche ces oublis et les ajoute en photo.</p>
 </details>
 </div></section>
 
@@ -127,23 +154,7 @@ small{color:var(--doux);font-size:16px}
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<section class="bande" style="padding-top:0"><details id="reglages">
-<summary>Réglages (à faire une fois)</summary>
-<p>On vous a donné un lien vers ce site ? Tapez seulement le mot de passe, plus bas.</p>
-<ol>
-<li>Créez un compte gratuit sur <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>, puis créez un <b>Worker</b> (« Hello World »).</li>
-<li><button id="copier" type="button">Copier le programme du relais</button><br>Dans Cloudflare, ouvrez <b>Edit code</b>, effacez tout, collez, puis touchez <b>Deploy</b>.</li>
-<li>Collez ici l’adresse du Worker, qui finit par <code>.workers.dev</code>.
-<label class="large">Adresse du relais <input id="relais" type="url" autocapitalize="off" autocorrect="off" placeholder="https://….workers.dev"></label></li>
-<li>Créez une clé dans <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener">votre compte MinerU</a>, puis cachez-la dans Cloudflare : dans votre Worker, <b>Settings</b>, <b>Variables and Secrets</b>, <b>Add</b>, type <b>Secret</b>, nom <code>CLE_MINERU</code>, collez la clé, puis <b>Deploy</b>.</li>
-</ol>
-<label class="large">Mot de passe (seulement si vous avez ajouté le secret <code>MOT_DE_PASSE</code>) <input id="mot" type="password" autocomplete="off"></label>
-<label class="large">Clé MinerU (seulement si elle n’est pas cachée dans Cloudflare) <input id="cle" type="password" autocomplete="off"></label>
-<button id="verifier" type="button">Enregistrer et vérifier</button>
-<button id="lien" type="button" hidden>Copier le lien sans réglages</button>
-<p id="verdict" role="status"></p>
-</details>
-<p><small>MinerU, version 10</small></p></section>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 11</small></p>
 </main>
 <script type="module">
 import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=7';
@@ -188,7 +199,7 @@ $('copier').onclick = async () => {
 const service = (verifie = false) => {
   const adresse = $('relais').value.trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'https://');
   $('relais').value = adresse;
-  if (!adresse || !(verifie || $('cle').value.trim() || lire('cachee', false))) { $('reglages').open = true; $('reglages').scrollIntoView({ block: 'center' }); throw new Error('Remplissez d’abord les réglages.'); }
+  if (!adresse || !(verifie || $('cle').value.trim() || lire('cachee', false))) { $('reglages').open = true; $('reglages').scrollIntoView({ block: 'center' }); throw new Error('Ouvrez d’abord « Première ouverture du site ? ».'); }
   for (const c of ['relais', 'cle', 'mot']) garder(c, $(c).value.trim());
   return new MinerU(adresse, $('cle').value, $('mot').value);
 };
