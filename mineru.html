@@ -1,32 +1,103 @@
 <!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PDF → Markdown, avec MinerU</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Transforme des PDF et des photos de cours en texte Markdown, formules et figures comprises.">
+<title>Cours en Markdown</title>
 <style>
-:root{color-scheme:light dark}
-body{font-family:system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;line-height:1.5}
-button,input{font:inherit;padding:10px;margin:4px 0;max-width:100%;box-sizing:border-box}
-button,input:not([type=checkbox]):not([type=file]),textarea{border:1px solid color-mix(in srgb,CanvasText 18%,Canvas);border-radius:10px;background:color-mix(in srgb,CanvasText 9%,Canvas);color:CanvasText}
-button{padding:10px 16px}
-button.fort{background:#1f6fd0;border-color:#1f6fd0;color:#fff;font-weight:600}
-button:disabled{opacity:.5}
-textarea{width:100%;height:50vh;box-sizing:border-box;padding:12px;font-family:monospace;font-size:16px}
-details{margin:16px 0;padding:14px 18px;border-radius:14px;background:color-mix(in srgb,CanvasText 6%,Canvas)}
-summary{cursor:pointer;font-weight:600}
-li{margin:10px 0}
-label.large{display:block;margin:10px 0}
-label.large input{width:100%}
-#etat{font-weight:600;min-height:1.5em}
-#barre{height:12px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,CanvasText 14%,Canvas)}
-#barre div{height:100%;width:0;border-radius:6px;background:#2f7de1;transition:width .6s}
+:root{color-scheme:light dark;--papier:light-dark(#fff,#000);--encre:light-dark(#000,#fff);--doux:light-dark(#555,#b5b5b5);--trait:light-dark(#dcdcdc,#333);--marge:var(--encre);--bleu:var(--encre);--sur:var(--papier);--fond:light-dark(#f5f5f5,#141414);--titre:ui-serif,"New York",Georgia,serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--papier);color:var(--encre);font:17px/1.55 system-ui,sans-serif;overflow-x:clip}
+.bande{padding:clamp(28px,5vw,60px) max(5vw,18px)}
+.bande>*{max-width:1000px;margin-inline:auto}
+header{--l:32px;padding-block:var(--l) calc(2*var(--l))!important;background:linear-gradient(90deg,transparent calc(max(5vw,18px) - 9px),var(--marge) 0 calc(max(5vw,18px) - 7px),transparent 0),repeating-linear-gradient(var(--papier) 0 calc(var(--l) - 1px),var(--trait) calc(var(--l) - 1px) var(--l))}
+.entree{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:var(--l) clamp(24px,5vw,56px);align-items:start}
+h1{font:700 clamp(36px,6vw,52px)/calc(2*var(--l)) var(--titre);margin:0;text-wrap:balance;width:fit-content;padding-right:12px;background:repeating-linear-gradient(var(--papier) 0 calc(2*var(--l) - 1px),var(--trait) calc(2*var(--l) - 1px) calc(2*var(--l)))}
+h2{font:700 27px/1.15 var(--titre);margin:0 0 14px}
+header p{font-size:19px;line-height:var(--l);margin:var(--l) 0 0;max-width:32em}
+.dessin{display:grid;grid-template-columns:1fr;justify-items:start}
+.feuille{background:#fff;color:#000;border-radius:4px;box-shadow:0 0 0 1px #0002,0 14px 30px #0003;padding:20px 24px;transform:rotate(-2deg);font:18px/1.5 var(--titre);width:84%}
+.feuille math{font-size:21px;margin-top:8px}
+.code{justify-self:end;width:88%;margin-top:-14px;background:#000;color:#fff;border-radius:12px;box-shadow:0 14px 30px #0004;padding:18px 20px;border:1px solid #fff5;transform:rotate(1deg);font:14px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.code b{font-weight:700}
+button,input{font:inherit;color:inherit}
+button{min-height:48px;padding:10px 20px;border-radius:12px;border:1.5px solid var(--trait);background:var(--papier);font-weight:600;cursor:pointer}
+button.fort{background:var(--bleu);border-color:var(--bleu);color:var(--sur)}
+#go{font-size:20px;min-height:60px;padding-inline:40px}
+button:disabled{opacity:.5;cursor:default}
+input:not([type=checkbox]):not([type=file]),textarea{border:1.5px solid var(--trait);border-radius:10px;background:var(--papier);color:var(--encre);padding:10px 12px;min-height:46px;max-width:100%}
+:is(button,input,textarea,summary,a):focus-visible,.depot:focus-within{outline:3px solid var(--marge);outline-offset:3px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--bleu);vertical-align:-5px;margin:0 8px 0 0}
+a{color:var(--bleu)}
+.outil{background:var(--fond)}
+.depot{position:relative;display:grid;place-content:center;justify-items:center;text-align:center;gap:4px;min-height:190px;padding:24px;border:2px dashed var(--bleu);border-radius:18px;background:var(--papier);cursor:pointer}
+.depot.dessus{border-style:solid;background:var(--fond)}
+.depot svg{width:46px;height:46px;color:var(--bleu)}
+.depot strong{font-size:20px;overflow-wrap:anywhere}
+.depot span{color:var(--doux)}
+.depot input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.options{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;margin-block:20px}
+.options input[type=number]{width:5em;margin-left:4px}
+.options input#pages{width:9em;margin-left:8px}
+#etat{font-weight:600;min-height:1.5em;margin-block:16px 8px}
+#barre{height:14px;border-radius:7px;overflow:hidden;background:var(--trait)}
+#barre div{height:100%;width:0;border-radius:7px;background:var(--marge);transition:width .6s}
+#telecharger{display:flex;flex-wrap:wrap;gap:10px;margin-block:18px}
+textarea{width:100%;height:46vh;padding:16px;font:15px/1.6 ui-monospace,Menlo,monospace;display:block}
+textarea:placeholder-shown{height:120px}
+.savoir{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:26px 40px}
+.savoir h3{font-size:18px;margin:0 0 4px}
+.savoir p{margin:0;color:var(--doux)}
+details{border-top:1.5px solid var(--trait);padding-top:18px}
+summary{cursor:pointer;font-weight:600;min-height:44px}
+ol{padding-left:1.4em}li{margin:14px 0}
+label.large{display:block;margin:14px 0}
+label.large input{width:100%;margin-top:6px}
+code{overflow-wrap:anywhere}
+small{color:var(--doux)}
 [hidden]{display:none!important}
+@media(max-width:720px){header{--l:26px}header p{font-size:18px}.entree{grid-template-columns:minmax(0,1fr)}#go{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<h1>PDF → Markdown</h1>
-<p>La lecture est faite par <a href="https://mineru.net">MinerU</a> : vos fichiers sont envoyés sur ses serveurs, en Chine. Pour que tout reste sur l’appareil, utilisez <a href="./">l’autre version</a>.</p>
+<header class="bande"><div class="entree">
+<div><h1>Vos cours de maths, en texte</h1>
+<p>Donnez un PDF ou des photos. Vous récupérez le texte en Markdown, avec les formules en LaTeX et les figures.</p></div>
+<div class="dessin" aria-hidden="true">
+<div class="feuille">Soit la matrice<br><math display="block"><mi>A</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>3</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></div>
+<div class="code">Soit la matrice
+<b>$$</b> A = \begin{pmatrix} 1 &amp; 2 \\ 0 &amp; 3 \end{pmatrix} <b>$$</b></div>
+</div></div></header>
 
-<details id="reglages">
+<main>
+<section class="bande outil"><div>
+<h2>Convertir</h2>
+<label class="depot" id="depot">
+<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h17l9 9v29H12z"/><path d="M29 5v9h9M25 35V22M19 27l6-6 6 6"/></svg>
+<strong id="choix">Choisir des PDF ou des photos</strong><span id="detail">Plusieurs fichiers à la fois, c’est possible</span>
+<input type="file" id="fichiers" accept="application/pdf,image/*" multiple></label>
+<div class="options"><label>Pages à lire <input id="pages" placeholder="toutes"></label>
+<label>Premier fichier : L<input id="numero" type="number" min="1" value="1"></label>
+<label><input type="checkbox" id="entetes">Garder les en-têtes et pieds de page</label></div>
+<button id="go" class="fort">Convertir</button>
+<p id="etat" role="status"></p>
+<div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
+<div id="telecharger" hidden><button id="dl" class="fort">Télécharger le texte (.md)</button>
+<button id="zip" hidden>Avec les figures (.zip)</button>
+<button id="brut" hidden>Résultat brut de MinerU</button></div>
+<textarea id="sortie" aria-label="Texte converti" placeholder="Le texte converti apparaît ici."></textarea>
+</div></section>
+
+<section class="bande"><div>
+<h2>Bon à savoir</h2>
+<div class="savoir">
+<div><h3>Relisez les formules</h3><p>Un passage oublié est ajouté en photo, mais une formule peut être mal lue, surtout les petites matrices.</p></div>
+<div><h3>Vos fichiers voyagent</h3><p>La lecture est faite par <a href="https://mineru.net">MinerU</a>, sur ses serveurs en Chine. N’envoyez rien de confidentiel.</p></div>
+<div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
+</div></div></section>
+
+<section class="bande" style="padding-top:0"><details id="reglages">
 <summary>Réglages (à faire une fois)</summary>
+<p>On vous a donné un lien vers ce site ? Tapez seulement le mot de passe, plus bas.</p>
 <ol>
 <li>Créez un compte gratuit sur <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>, puis créez un <b>Worker</b> (« Hello World »).</li>
 <li><button id="copier" type="button">Copier le programme du relais</button><br>Dans Cloudflare, ouvrez <b>Edit code</b>, effacez tout, collez, puis touchez <b>Deploy</b>.</li>
@@ -40,19 +111,8 @@ label.large input{width:100%}
 <button id="lien" type="button" hidden>Copier le lien sans réglages</button>
 <p id="verdict" role="status"></p>
 </details>
-
-<p><input type="file" id="fichiers" accept="application/pdf,image/*" multiple></p>
-<p><label>Pages à lire <input id="pages" placeholder="toutes" size="12"></label>
-<label>Premier fichier : L<input id="numero" type="number" min="1" value="1" style="width:5em"></label></p>
-<p><label><input type="checkbox" id="entetes"> Garder les en-têtes et pieds de page</label></p>
-<button id="go" class="fort">Convertir</button>
-<p id="etat" role="status"></p>
-<div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
-<p id="telecharger" hidden><button id="dl">Télécharger le texte (.md)</button>
-<button id="zip" hidden>Télécharger avec les figures (.zip)</button>
-<button id="brut" hidden>Résultat brut de MinerU</button></p>
-<textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
-<p><small>MinerU, version 4</small></p>
+<p><small>MinerU, version 5</small></p></section>
+</main>
 <script type="module">
 import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=4';
 import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
@@ -94,7 +154,7 @@ $('copier').onclick = async () => {
 const service = (verifie = false) => {
   const adresse = $('relais').value.trim().replace(/\/+$/, '').replace(/^(?!https?:\/\/)(?=.)/, 'https://');
   $('relais').value = adresse;
-  if (!adresse || !(verifie || $('cle').value.trim() || lire('cachee', false))) { $('reglages').open = true; throw new Error('Remplissez d’abord les réglages.'); }
+  if (!adresse || !(verifie || $('cle').value.trim() || lire('cachee', false))) { $('reglages').open = true; $('reglages').scrollIntoView({ block: 'center' }); throw new Error('Remplissez d’abord les réglages.'); }
   for (const c of ['relais', 'cle', 'mot']) garder(c, $(c).value.trim());
   return new MinerU(adresse, $('cle').value, $('mot').value);
 };
@@ -121,6 +181,20 @@ $('lien').onclick = async () => {
   const l = location.origin + location.pathname + '#relais=' + $('relais').value.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   try { await navigator.clipboard.writeText(l); $('lien').textContent = 'Lien copié !'; } catch { $('verdict').textContent = l; }
 };
+
+// Le cadre montre ce qui est choisi, et accepte aussi un fichier déposé.
+const choisir = () => {
+  const f = [...$('fichiers').files];
+  $('choix').textContent = !f.length ? 'Choisir des PDF ou des photos' : f.length === 1 ? f[0].name : `${f.length} fichiers choisis`;
+  $('detail').textContent = !f.length ? 'Plusieurs fichiers à la fois, c’est possible' : 'Touchez pour changer';
+};
+$('fichiers').onchange = choisir;
+for (const t of ['dragover', 'dragleave', 'drop']) $('depot').addEventListener(t, e => {
+  e.preventDefault();
+  $('depot').classList.toggle('dessus', t === 'dragover');
+  if (t === 'drop' && e.dataTransfer.files.length && !$('fichiers').disabled) { $('fichiers').files = e.dataTransfer.files; choisir(); }
+});
+choisir();
 
 function montrer(texte) {
   $('sortie').value = texte;
