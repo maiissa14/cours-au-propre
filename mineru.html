@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF → Markdown, avec MinerU</title>
+<style>
+:root{color-scheme:light dark}
+body{font-family:system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;line-height:1.5}
+button,input{font:inherit;padding:10px;margin:4px 0;max-width:100%;box-sizing:border-box}
+button,input:not([type=checkbox]):not([type=file]),textarea{border:1px solid color-mix(in srgb,CanvasText 18%,Canvas);border-radius:10px;background:color-mix(in srgb,CanvasText 9%,Canvas);color:CanvasText}
+button{padding:10px 16px}
+button.fort{background:#1f6fd0;border-color:#1f6fd0;color:#fff;font-weight:600}
+button:disabled{opacity:.5}
+textarea{width:100%;height:50vh;box-sizing:border-box;padding:12px;font-family:monospace;font-size:16px}
+details{margin:16px 0;padding:14px 18px;border-radius:14px;background:color-mix(in srgb,CanvasText 6%,Canvas)}
+summary{cursor:pointer;font-weight:600}
+li{margin:10px 0}
+label.large{display:block;margin:10px 0}
+label.large input{width:100%}
+#etat{font-weight:600;min-height:1.5em}
+#barre{height:12px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,CanvasText 14%,Canvas)}
+#barre div{height:100%;width:0;border-radius:6px;background:#2f7de1;transition:width .6s}
+[hidden]{display:none!important}
+</style></head><body>
+<h1>PDF → Markdown</h1>
+<p>La lecture est faite par <a href="https://mineru.net">MinerU</a> : vos fichiers sont envoyés sur ses serveurs, en Chine. Pour que tout reste sur l’appareil, utilisez <a href="./">l’autre version</a>.</p>
+
+<details id="reglages">
+<summary>Réglages (à faire une fois)</summary>
+<ol>
+<li>Créez un compte gratuit sur <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>, puis créez un <b>Worker</b> (« Hello World »).</li>
+<li><button id="copier" type="button">Copier le programme du relais</button><br>Dans Cloudflare, ouvrez <b>Edit code</b>, effacez tout, collez, puis touchez <b>Deploy</b>.</li>
+<li>Collez ici l’adresse du Worker, qui finit par <code>.workers.dev</code>.
+<label class="large">Adresse du relais <input id="relais" type="url" autocapitalize="off" autocorrect="off" placeholder="https://….workers.dev"></label></li>
+<li>Créez une clé dans <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener">votre compte MinerU</a> et collez-la ici. Elle reste sur cet appareil et ne passe que par votre relais.
+<label class="large">Clé MinerU <input id="cle" type="password" autocomplete="off"></label></li>
+</ol>
+<button id="verifier" type="button">Enregistrer et vérifier</button>
+<p id="verdict" role="status"></p>
+</details>
+
+<p><input type="file" id="fichiers" accept="application/pdf,image/*" multiple></p>
+<p><label>Pages à lire <input id="pages" placeholder="toutes" size="12"></label>
+<label>Premier fichier : L<input id="numero" type="number" min="1" value="1" style="width:5em"></label></p>
+<p><label><input type="checkbox" id="entetes"> Garder les en-têtes et pieds de page</label></p>
+<button id="go" class="fort">Convertir</button>
+<p id="etat" role="status"></p>
+<div id="barre" role="progressbar" aria-label="Avancement" hidden><div></div></div>
+<p id="telecharger" hidden><button id="dl">Télécharger le texte (.md)</button>
+<button id="zip" hidden>Télécharger avec les figures (.zip)</button></p>
+<textarea id="sortie" placeholder="Le résultat apparaît ici."></textarea>
+<p><small>MinerU, version 1</small></p>
+<script type="module">
+import { MinerU, mettreEnForme } from './mineru.js?v=1';
+import { creerZip } from './zip.js?v=25';
+import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
+import { documents, pourCours } from './export.js?v=25';
+const $ = id => document.getElementById(id);
+const etat = t => { $('etat').textContent = t; };
+const lire = (c, d) => { try { return JSON.parse(localStorage.getItem('mineru-' + c)) ?? d; } catch { return d; } };
+const garder = (c, v) => { try { v == null ? localStorage.removeItem('mineru-' + c) : localStorage.setItem('mineru-' + c, JSON.stringify(v)); } catch {} };
+const avancer = p => { $('barre').hidden = p == null; $('barre').firstElementChild.style.width = Math.round(100 * (p || 0)) + '%'; $('barre').setAttribute('aria-valuenow', Math.round(100 * (p || 0))); };
+let figures = [];
+
+$('relais').value = lire('relais', '');
+$('cle').value = lire('cle', '');
+$('entetes').checked = lire('entetes', false);
+$('entetes').onchange = () => garder('entetes', $('entetes').checked);
+$('reglages').open = !lire('relais', '') || !lire('cle', '');
+for (const c of ['relais', 'cle']) $(c).onchange = () => garder(c, $(c).value.trim());
+
+// Safari n'accepte la copie que si elle part du geste lui-même : la promesse est donnée tout de suite.
+$('copier').onclick = async () => {
+  const code = fetch('relais.js?v=1').then(r => r.text());
+  try {
+    if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': code.then(t => new Blob([t], { type: 'text/plain' })) })]);
+    else await navigator.clipboard.writeText(await code);
+    $('copier').textContent = 'Copié !';
+  } catch { $('sortie').value = await code; $('copier').textContent = 'Programme affiché tout en bas : copiez-le'; }
+};
+const service = () => {
+  if (!$('relais').value.trim() || !$('cle').value.trim()) { $('reglages').open = true; throw new Error('Remplissez d’abord les réglages.'); }
+  for (const c of ['relais', 'cle']) garder(c, $(c).value.trim());
+  return new MinerU($('relais').value, $('cle').value);
+};
+$('verifier').onclick = async () => {
+  const dire = t => { $('verdict').textContent = t; };
+  try {
+    dire('Vérification…');
+    const s = service(), r = await s.demander('/'), t = await r.text();
+    if (!/"relais"\s*:\s*"pret"/.test(t)) throw new Error('Cette adresse répond, mais ce n’est pas le relais. Avez-vous bien collé le programme, puis touché « Deploy » ?');
+    try { await s.json('/suivi/00000000-0000-0000-0000-000000000000', { headers: s.tete }); } catch (e) { if (/Clé|clé/.test(e.message) || /^Relais|^Le relais/.test(e.message)) throw e; }
+    dire('✅ Tout est prêt.');
+    $('reglages').open = false;
+    etat('✅ Réglages vérifiés. Choisissez un PDF.');
+  } catch (e) { dire('❌ ' + e.message); }
+};
+
+function montrer(texte) {
+  $('sortie').value = texte;
+  $('telecharger').hidden = !texte;
+  $('zip').hidden = !figures.length;
+}
+montrer(lire('texte', ''));
+$('sortie').oninput = () => garder('texte', $('sortie').value);
+
+async function suivre(lot) {
+  const s = service(), n = lot.docs.length;
+  const resultats = await s.attendre(lot.id, n, l => {
+    let fait = 0;
+    const phrases = lot.docs.map((d, i) => {
+      const x = l[i] || {}, p = x.extract_progress || {};
+      if (p.total_pages) d.total = d.voulues ? d.total : p.total_pages;
+      if (x.state === 'done' || x.state === 'failed') fait += 1;
+      else if (p.total_pages) fait += p.extracted_pages / p.total_pages;
+      return x.state === 'done' ? `${d.cle} : fini` : x.state === 'failed' ? `${d.cle} : échec` : x.state === 'running' ? `${d.cle} : page ${p.extracted_pages || 0} sur ${p.total_pages || '…'}` : `${d.cle} : en attente chez MinerU`;
+    });
+    avancer(Math.max(0.03, 0.95 * fait / n));
+    etat(phrases.join(' · '));
+  });
+  const textes = [], rates = [];
+  figures = [];
+  let pages = 0, sansPages = false;
+  for (const [i, d] of lot.docs.entries()) {
+    const x = resultats[i];
+    if (x?.state !== 'done') { rates.push(`${d.nom} (${x?.err_msg || 'échec'})`); continue; }
+    etat(`Téléchargement du résultat de ${d.cle}…`);
+    const r = mettreEnForme(await s.resultat(x.full_zip_url), { ...d, entetes: lot.entetes });
+    textes.push(r.texte);
+    figures.push(...r.figures);
+    pages += r.pages;
+    sansPages ||= r.sansPages;
+  }
+  const t = textes.join('\n\n');
+  garder('texte', t);
+  garder('lot', null);
+  montrer(t);
+  avancer(null);
+  const min = (Date.now() - lot.debut) / 60000;
+  etat((textes.length ? `Terminé : ${pages} page(s) en ${min < 1.5 ? Math.round(min * 60) + ' s' : Math.round(min) + ' min'}. ${figures.length} image(s).${figures.length ? ' Prenez le .zip pour les avoir, avant de fermer la page.' : ''}` : 'Rien n’a pu être converti.') +
+    (sansPages ? ' MinerU n’a pas donné les numéros de page.' : '') + (rates.length ? ` Échec : ${rates.join(' ; ')}.` : ''));
+}
+
+async function lancer(action) {
+  $('go').disabled = $('fichiers').disabled = true;
+  let veille;
+  try { veille = await navigator.wakeLock?.request('screen').catch(() => null); await action(); } catch (e) {
+    avancer(null);
+    etat('Erreur : ' + e.message + (lire('lot', null) ? ' La conversion continue chez MinerU : actualisez cette page pour la récupérer.' : ''));
+  }
+  veille?.release().catch(() => {});
+  $('go').disabled = $('fichiers').disabled = false;
+}
+
+$('go').onclick = () => lancer(async () => {
+  service();
+  const choisis = [...$('fichiers').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })), demande = $('pages').value.trim();
+  if (!choisis.length) throw new Error('choisissez d’abord un PDF ou des images.');
+  if (demande && choisis.length > 1) throw new Error('« Pages à lire » ne marche qu’avec un seul PDF à la fois.');
+  if ($('sortie').value && !confirm('Commencer une nouvelle conversion ? Le texte affiché sera remplacé.')) return;
+  const premier = Math.max(1, Number($('numero').value) || 1), docs = [];
+  for (const [i, f] of choisis.entries()) {
+    etat(`Ouverture de ${f.name}…`);
+    let total = 1, voulues = null;
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+      total = (await ouvrirPdf(await f.arrayBuffer(), f.name + f.size)).numPages;
+      if (demande) voulues = lirePages(demande, total);
+      if (total > 600) throw new Error(`${f.name} a ${total} pages : MinerU en accepte 600 au maximum par fichier.`);
+    }
+    if (f.size > 100e6) throw new Error(`${f.name} est trop gros pour le relais (100 Mo au maximum).`);
+    docs.push({ cle: 'L' + (premier + i), nom: f.name, total, voulues, fichier: f });
+  }
+  await fermerPdf();
+  avancer(0.02);
+  const debut = Date.now(), id = await service().envoyer(docs.map(d => ({ nom: d.nom, fichier: d.fichier, pages: d.voulues?.join(',') || '' })), etat);
+  const lot = { id, debut, entetes: $('entetes').checked, docs: docs.map(({ fichier, ...d }) => d) };
+  garder('lot', lot);
+  await suivre(lot);
+});
+
+function enregistrer(blob, nom) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nom;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const octets = t => new TextEncoder().encode(t);
+$('dl').onclick = () => {
+  const l = documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(pourCours(d.texte)) }));
+  if (l.length === 1) enregistrer(new Blob([l[0].octets], { type: 'text/markdown' }), l[0].nom);
+  else enregistrer(creerZip(l), 'textes.zip');
+};
+$('zip').onclick = () => enregistrer(creerZip([...documents($('sortie').value).map(d => ({ nom: d.cle + '.md', octets: octets(d.texte) })), ...figures]), 'texte-et-figures.zip');
+
+// Une conversion commencée avant de fermer la page continue chez MinerU : on la récupère.
+if (lire('lot', null)) lancer(() => { etat('Reprise de la conversion en cours…'); return suivre(lire('lot', null)); });
+</script></body></html>

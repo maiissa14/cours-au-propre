@@ -33,3 +33,9 @@ Adresse : https://maiissa14.github.io/images-vers-markdown/
 [Ouvrir dans Colab](https://colab.research.google.com/github/maiissa14/images-vers-markdown/blob/main/colab/convertir.ipynb) :
 deux boutons, aucun code à lire. `colab/convertir.py` reprend le découpage et la mise au propre du site, mais lit beaucoup de
 blocs en même temps avec le modèle non compressé. Les fichiers sont alors envoyés à une machine de Google, dont le temps gratuit est limité.
+
+## Version MinerU
+
+`mineru.html` fait lire les PDF par l'API de [MinerU](https://mineru.net) (OCR toujours activé) et ajoute les numéros de page.
+L'API refuse les demandes venant d'une page web : `relais.js`, à coller dans un Worker Cloudflare gratuit, les transmet.
+Chacun utilise son propre relais et sa propre clé, gardée sur son appareil ; ne jamais écrire de clé dans ce dépôt.
