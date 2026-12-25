@@ -91,7 +91,7 @@ Cours de calcul matriciel de 24 pages :
 | GLM-OCR dans Safari | sur l’iPad | **37 min** (92 s par page) | 1 plantage, reprise automatique |
 | GLM-OCR sur Colab | chez Google | **3,8 min** (9 s par page) | 479 blocs lus |
 | MinerU, gros modèle compressé | sur l’iPad | environ 95 s pour **6 blocs** | essai arrêté là : trop lent |
-| MinerU par son API | chez MinerU | non chronométré | solution retenue |
+| MinerU par son API | chez MinerU | **10 sec** | solution retenue |
 
 ```mermaid
 xychart-beta
