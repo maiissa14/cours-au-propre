@@ -45,7 +45,7 @@ Je suis partie d’un exemple, [extractfromimg.com](https://extractfromimg.com) 
 N’ayant pas d’ordinateur, j’ai voulu faire tourner le modèle [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR)
 dans le navigateur de la tablette. Les fichiers ne quittent pas l’appareil.
 
-**👉 [Voir cette première version](https://maiissa14.github.io/images-vers-markdown/)**
+**[Voir cette première version](https://maiissa14.github.io/images-vers-markdown/)**
 
 <img src="docs/version-ipad.jpg" alt="La première version, qui calcule sur l’iPad" width="520">
 
