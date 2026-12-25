@@ -5,20 +5,27 @@
 <meta name="description" content="Transforme des PDF et des photos de cours en texte Markdown, formules et figures comprises.">
 <title>Cours en Markdown</title>
 <style>
-:root{color-scheme:light dark;--papier:light-dark(#fff,#000);--encre:light-dark(#000,#fff);--doux:light-dark(#555,#b5b5b5);--trait:light-dark(#dcdcdc,#333);--marge:var(--encre);--bleu:var(--encre);--sur:var(--papier);--fond:light-dark(#f5f5f5,#141414);--titre:ui-serif,"New York",Georgia,serif}
+@font-face{font-family:"CMU Serif";src:url(polices/cmu-serif.woff2);font-display:swap}
+@font-face{font-family:"CMU Serif";font-weight:700;src:url(polices/cmu-serif-gras.woff2);font-display:swap}
+@font-face{font-family:"CMU Serif";font-style:italic;src:url(polices/cmu-italique.woff2);font-display:swap}
+@font-face{font-family:"CMU Typewriter";src:url(polices/cmu-machine.woff2);font-display:swap}
+:root{color-scheme:light dark;--papier:light-dark(#fff,#000);--encre:light-dark(#000,#fff);--doux:light-dark(#555,#b5b5b5);--trait:light-dark(#dcdcdc,#333);--marge:var(--encre);--bleu:var(--encre);--sur:var(--papier);--fond:light-dark(#f5f5f5,#141414);--titre:"CMU Serif","Latin Modern Roman",Georgia,serif;--machine:"CMU Typewriter",Menlo,monospace}
+code,textarea{font-family:var(--machine)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--papier);color:var(--encre);font:17px/1.55 system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--papier);color:var(--encre);font:19px/1.55 var(--titre);overflow-x:clip}
 .bande{padding:clamp(28px,5vw,60px) max(5vw,18px)}
 .bande>*{max-width:1000px;margin-inline:auto}
-header{--l:32px;padding-block:var(--l) calc(2*var(--l))!important;background:linear-gradient(90deg,transparent calc(max(5vw,18px) - 9px),var(--marge) 0 calc(max(5vw,18px) - 7px),transparent 0),repeating-linear-gradient(var(--papier) 0 calc(var(--l) - 1px),var(--trait) calc(var(--l) - 1px) var(--l))}
+header{--l:32px;--trait:light-dark(#b9d2f3,#27456f);--marge:light-dark(#e2405c,#ff6b82);padding-block:var(--l) calc(2*var(--l))!important;background:linear-gradient(90deg,transparent calc(max(5vw,18px) - 9px),var(--marge) 0 calc(max(5vw,18px) - 7px),transparent 0),repeating-linear-gradient(var(--papier) 0 calc(var(--l) - 1px),var(--trait) calc(var(--l) - 1px) var(--l))}
 .entree{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:var(--l) clamp(24px,5vw,56px);align-items:start}
 h1{font:700 clamp(36px,6vw,52px)/calc(2*var(--l)) var(--titre);margin:0;text-wrap:balance;width:fit-content;padding-right:12px;background:repeating-linear-gradient(var(--papier) 0 calc(2*var(--l) - 1px),var(--trait) calc(2*var(--l) - 1px) calc(2*var(--l)))}
 h2{font:700 27px/1.15 var(--titre);margin:0 0 14px}
-header p{font-size:19px;line-height:var(--l);margin:var(--l) 0 0;max-width:32em}
+header p{font-size:21px;line-height:var(--l);margin:var(--l) 0 0;max-width:32em}
 .dessin{display:grid;grid-template-columns:1fr;justify-items:start}
 .feuille{background:#fff;color:#000;border-radius:4px;box-shadow:0 0 0 1px #0002,0 14px 30px #0003;padding:20px 24px;transform:rotate(-2deg);font:18px/1.5 var(--titre);width:84%}
+math{font-family:"Latin Modern Math","CMU Serif",math}
+.it{font-family:"CMU Serif";font-style:italic}
 .feuille math{font-size:21px;margin-top:8px}
-.code{justify-self:end;width:88%;margin-top:-14px;background:#000;color:#fff;border-radius:12px;box-shadow:0 14px 30px #0004;padding:18px 20px;border:1px solid #fff5;transform:rotate(1deg);font:14px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.code{justify-self:end;width:88%;margin-top:-14px;background:#000;color:#fff;border-radius:12px;box-shadow:0 14px 30px #0004;padding:18px 20px;border:1px solid #fff5;transform:rotate(1deg);font:14px/1.6 var(--machine);white-space:pre-wrap;overflow-wrap:anywhere}
 .code b{font-weight:700}
 button,input{font:inherit;color:inherit}
 button{min-height:48px;padding:10px 20px;border-radius:12px;border:1.5px solid var(--trait);background:var(--papier);font-weight:600;cursor:pointer}
@@ -37,13 +44,12 @@ a{color:var(--bleu)}
 .depot span{color:var(--doux)}
 .depot input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .options{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;margin-block:20px}
-.options input[type=number]{width:5em;margin-left:4px}
 .options input#pages{width:9em;margin-left:8px}
 #etat{font-weight:600;min-height:1.5em;margin-block:16px 8px}
 #barre{height:14px;border-radius:7px;overflow:hidden;background:var(--trait)}
 #barre div{height:100%;width:0;border-radius:7px;background:var(--marge);transition:width .6s}
 #telecharger{display:flex;flex-wrap:wrap;gap:10px;margin-block:18px}
-textarea{width:100%;height:46vh;padding:16px;font:15px/1.6 ui-monospace,Menlo,monospace;display:block}
+textarea{width:100%;height:46vh;padding:16px;font:15px/1.6 var(--machine);display:block}
 textarea:placeholder-shown{height:120px}
 .savoir{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:26px 40px}
 .savoir h3{font-size:18px;margin:0 0 4px}
@@ -54,7 +60,7 @@ ol{padding-left:1.4em}li{margin:14px 0}
 label.large{display:block;margin:14px 0}
 label.large input{width:100%;margin-top:6px}
 code{overflow-wrap:anywhere}
-small{color:var(--doux)}
+small{color:var(--doux);font-size:16px}
 [hidden]{display:none!important}
 @media(max-width:720px){header{--l:26px}header p{font-size:18px}.entree{grid-template-columns:minmax(0,1fr)}#go{width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -63,7 +69,7 @@ small{color:var(--doux)}
 <div><h1>Vos cours de maths, en texte</h1>
 <p>Donnez un PDF ou des photos. Vous récupérez le texte en Markdown, avec les formules en LaTeX et les figures.</p></div>
 <div class="dessin" aria-hidden="true">
-<div class="feuille">Soit la matrice<br><math display="block"><mi>A</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>3</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></div>
+<div class="feuille">Soit la matrice<br><math display="block"><mi mathvariant="normal" class="it">A</mi><mo>=</mo><mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mn>3</mn></mtd></mtr></mtable><mo>)</mo></mrow></math></div>
 <div class="code">Soit la matrice
 <b>$$</b> A = \begin{pmatrix} 1 &amp; 2 \\ 0 &amp; 3 \end{pmatrix} <b>$$</b></div>
 </div></div></header>
@@ -76,7 +82,6 @@ small{color:var(--doux)}
 <strong id="choix">Choisir des PDF ou des photos</strong><span id="detail">Plusieurs fichiers à la fois, c’est possible</span>
 <input type="file" id="fichiers" accept="application/pdf,image/*" multiple></label>
 <div class="options"><label>Pages à lire <input id="pages" placeholder="toutes"></label>
-<label>Premier fichier : L<input id="numero" type="number" min="1" value="1"></label>
 <label><input type="checkbox" id="entetes">Garder les en-têtes et pieds de page</label></div>
 <button id="go" class="fort">Convertir</button>
 <p id="etat" role="status"></p>
@@ -111,14 +116,14 @@ small{color:var(--doux)}
 <button id="lien" type="button" hidden>Copier le lien sans réglages</button>
 <p id="verdict" role="status"></p>
 </details>
-<p><small>MinerU, version 5</small></p></section>
+<p><small>MinerU, version 6</small></p></section>
 </main>
 <script type="module">
 import { MinerU, mettreEnForme, lireListe, numeros } from './mineru.js?v=4';
 import { completer, garderFichiers, fichierGarde, oublierFichiers } from './oublis.js?v=3';
 import { creerZip } from './zip.js?v=25';
 import { ouvrirPdf, lirePages, fermerPdf } from './pdf.js?v=25';
-import { documents, pourCours } from './export.js?v=25';
+import { documents, pourCours } from './export.js?v=26';
 const $ = id => document.getElementById(id);
 const etat = t => { $('etat').textContent = t; };
 const lire = (c, d) => { try { return JSON.parse(localStorage.getItem('mineru-' + c)) ?? d; } catch { return d; } };
@@ -267,14 +272,22 @@ async function lancer(action) {
   $('go').disabled = $('fichiers').disabled = false;
 }
 
+// « Géométrie du plan 2.pdf » donne Geometrie-du-plan-2 : un nom sans espace ni accent marche partout.
+function nommer(nom, docs) {
+  const base = nom.replace(/\.[^.]+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'cours';
+  let cle = base;
+  for (let n = 2; docs.some(d => d.cle.toLowerCase() === cle.toLowerCase()); n++) cle = `${base}-${n}`;
+  return cle;
+}
+
 $('go').onclick = () => lancer(async () => {
   service();
   const choisis = [...$('fichiers').files].sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true })), demande = $('pages').value.trim();
   if (!choisis.length) throw new Error('choisissez d’abord un PDF ou des images.');
   if (demande && choisis.length > 1) throw new Error('« Pages à lire » ne marche qu’avec un seul PDF à la fois.');
   if ($('sortie').value && !confirm('Commencer une nouvelle conversion ? Le texte affiché sera remplacé.')) return;
-  const premier = Math.max(1, Number($('numero').value) || 1), docs = [];
-  for (const [i, f] of choisis.entries()) {
+  const docs = [];
+  for (const f of choisis) {
     etat(`Ouverture de ${f.name}…`);
     let total = 1, voulues = null;
     if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
@@ -283,7 +296,7 @@ $('go').onclick = () => lancer(async () => {
       if (total > 600) throw new Error(`${f.name} a ${total} pages : MinerU en accepte 600 au maximum par fichier.`);
     }
     if (f.size > 100e6) throw new Error(`${f.name} est trop gros pour le relais (100 Mo au maximum).`);
-    docs.push({ cle: 'L' + (premier + i), nom: f.name, total, voulues, fichier: f });
+    docs.push({ cle: nommer(f.name, docs), nom: f.name, total, voulues, fichier: f });
   }
   await fermerPdf();
   avancer(0.02);

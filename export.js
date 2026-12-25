@@ -1,6 +1,6 @@
 // Prépare les fichiers à télécharger à partir du texte affiché.
-// Le texte contient une ligne « <!-- L1 : nom -->» au début de chaque document et « <!-- p. N --> » avant chaque page.
-const DOC = /^<!-- (L\d+) : .*? -->\n+/gm;
+// Le texte contient une ligne « <!-- cours-1 : nom -->» au début de chaque document et « <!-- p. N --> » avant chaque page.
+const DOC = /^<!-- ([\w-]+) : .*? -->\n+/gm;
 
 export function documents(texte) {
   const debuts = [...texte.matchAll(DOC)];
