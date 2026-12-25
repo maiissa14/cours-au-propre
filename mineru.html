@@ -164,7 +164,11 @@ Vapeur &amp; 100 °C et plus
 
 <section class="bande premiere"><details id="reglages">
 <summary>Première ouverture du site&nbsp;?</summary>
-<p>On vous a donné un lien vers ce site ? Tapez seulement le mot de passe, plus bas.</p>
+<p>Vous avez reçu un lien vers ce site ? Tapez le mot de passe, puis touchez « Enregistrer et vérifier ».</p>
+<label class="large">Mot de passe <input id="mot" type="password" autocomplete="off"></label>
+<button id="verifier" type="button">Enregistrer et vérifier</button>
+<p id="verdict" role="status"></p>
+<details id="moi"><summary>Utiliser son propre compte MinerU</summary>
 <ol>
 <li>Créez un compte gratuit sur <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>, puis créez un <b>Worker</b> (« Hello World »).</li>
 <li><button id="copier" type="button">Copier le programme du relais</button><br>Dans Cloudflare, ouvrez <b>Edit code</b>, effacez tout, collez, puis touchez <b>Deploy</b>.</li>
@@ -172,11 +176,10 @@ Vapeur &amp; 100 °C et plus
 <label class="large">Adresse du relais <input id="relais" type="url" autocapitalize="off" autocorrect="off" placeholder="https://….workers.dev"></label></li>
 <li>Créez une clé dans <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener">votre compte MinerU</a>, puis cachez-la dans Cloudflare : dans votre Worker, <b>Settings</b>, <b>Variables and Secrets</b>, <b>Add</b>, type <b>Secret</b>, nom <code>CLE_MINERU</code>, collez la clé, puis <b>Deploy</b>.</li>
 </ol>
-<label class="large">Mot de passe (seulement si vous avez ajouté le secret <code>MOT_DE_PASSE</code>) <input id="mot" type="password" autocomplete="off"></label>
-<label class="large">Clé MinerU (seulement si elle n’est pas cachée dans Cloudflare) <input id="cle" type="password" autocomplete="off"></label>
-<button id="verifier" type="button">Enregistrer et vérifier</button>
+<label class="large">Clé MinerU (ou rangez-la dans Cloudflare, comme ci-dessus) <input id="cle" type="password" autocomplete="off"></label>
+<p>Une fois l’adresse collée, touchez « Enregistrer et vérifier », plus haut.</p>
 <button id="lien" type="button" hidden>Copier le lien sans réglages</button>
-<p id="verdict" role="status"></p>
+</details>
 </details>
 </section>
 
@@ -245,7 +248,7 @@ Vapeur &amp; 100 °C et plus
 <div><h3>Sans rien envoyer</h3><p><a href="./">L’autre version</a> lit tout sur votre appareil. Elle est plus lente.</p></div>
 </div></div></section>
 
-<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 17</small></p>
+<p class="bande" style="padding-top:0"><small style="display:block">MinerU, version 18</small></p>
 </main>
 <section id="apercu" hidden aria-label="Document mis en page">
 <div class="barre-outils"><select id="quel" aria-label="Cours affiché"></select><button id="imprimer" class="fort">Enregistrer en PDF</button><button id="fermer">Fermer</button>
@@ -277,7 +280,7 @@ $('mot').value = lire('mot', '');
 $('cle').value = lire('cle', '');
 $('entetes').checked = lire('entetes', false);
 $('entetes').onchange = () => garder('entetes', $('entetes').checked);
-$('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', false));
+$('reglages').open = !lire('relais', '') || !(lire('cle', '') || lire('cachee', false)) || (!!recu && !lire('mot', ''));
 $('lien').hidden = !lire('cachee', false);
 const coche = f => $('f-' + f).checked;
 for (const f of ['pdf', 'propre', 'md', 'docx', 'latex', 'html']) { $('f-' + f).checked = lire('f-' + f, false); $('f-' + f).onchange = () => { garder('f-' + f, coche(f)); majBouton(); }; }
@@ -341,9 +344,9 @@ $('verifier').onclick = async () => {
     if (info.motdepasse && !$('mot').value.trim()) throw new Error('Ce relais demande un mot de passe.');
     try { await s.json('/suivi/00000000-0000-0000-0000-000000000000', { headers: s.tete }); } catch (e) { if (/Clé|clé|Mot de passe/.test(e.message) || /^Relais|^Le relais/.test(e.message)) throw e; }
     if (info.cle) { $('cle').value = ''; garder('cle', null); } // elle n'a plus rien à faire sur l'appareil
-    dire(info.cle ? '✅ Tout est prêt. La clé est cachée dans Cloudflare, elle a été effacée de cet appareil.' : '✅ Tout est prêt.');
+    dire('✅ Tout est prêt.');
     $('reglages').open = false;
-    etat((info.cle ? '✅ La clé est cachée dans Cloudflare.' : '✅ Réglages vérifiés.') + ' Choisissez un PDF.');
+    etat('✅ Tout est prêt. Choisissez un PDF.');
   } catch (e) { dire('❌ ' + e.message); }
 };
 
