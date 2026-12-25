@@ -1,0 +1,72 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Essai de MinerU sur l’iPad</title>
+<style>:root{color-scheme:light dark}body{font:17px/1.5 system-ui;max-width:760px;margin:auto;padding:24px 20px}button{font:inherit;font-weight:600;padding:12px 18px;border-radius:10px;border:0;background:#1f6fd1;color:#fff;margin:0 8px 8px 0}button.s{background:#8883;color:inherit}button:disabled{opacity:.5}#etat{font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#8882;padding:12px;border-radius:10px;font-size:14px}</style></head><body>
+<h1>Essai de MinerU sur l’iPad</h1>
+<p>Cette page fait lire 6 morceaux de cours à MinerU, directement sur l’appareil. Le premier lancement télécharge environ 1,1 Go : faites-le en Wi-Fi et gardez la page ouverte.</p>
+<p><button id="go">Lancer l’essai</button><button id="copier" class="s">Copier le résultat</button><button id="effacer" class="s">Supprimer ce modèle</button></p>
+<p id="etat" role="status">Prêt.</p><pre id="sortie"></pre>
+<p><small>Essai MinerU, version 1. La page se recharge une fois toute seule au milieu, c’est normal.</small></p>
+<script type="module">
+const $ = id => document.getElementById(id), CLE = 'essai-mineru', COFFRE = 'essai-mineru';
+const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)); } catch { return null; } }, garder = v => localStorage.setItem(CLE, JSON.stringify(v));
+const BLOCS = ['texte', 'texte', 'texte', 'texte', 'formule', 'formule'].map((genre, i) => ({ image: `${i + 1}.png`, genre }));
+const processeur = new URLSearchParams(location.search).has('processeur'); // essai sans puce graphique
+const etat = t => { $('etat').textContent = t; };
+const heure = () => new Date().toLocaleTimeString('fr');
+let e = lire() || { phase: 'repos', journal: [], textes: [] };
+const montrer = () => { $('sortie').textContent = [...e.journal, '', ...e.textes.map((t, i) => t == null ? '' : `--- Bloc ${i + 1}\n${t}\n`)].join('\n').trim(); };
+const noter = t => { e.journal.push(`${heure()} ${t}`); garder(e); montrer(); };
+montrer();
+
+function travailler(role, plus = {}) {
+  $('go').disabled = $('effacer').disabled = true;
+  e.phase = role; e.actif = true; garder(e);
+  return new Promise((ok, echec) => {
+    const w = new Worker('travail.js?v=1', { type: 'module' });
+    w.onerror = x => echec(new Error(x.message || 'le programme ne s’est pas chargé'));
+    let suite = Promise.resolve();
+    w.onmessage = ({ data: m }) => {
+      if (m.type === 'telechargement') etat(`Téléchargement : ${m.mo} Mo sur 1 133`);
+      else if (m.type === 'etat') { etat(m.texte + '…'); e.etape = m.texte; garder(e); }
+      else if (m.type === 'mesure') noter(m.texte);
+      else if (m.type === 'vu') { noter(m.texte); e.voir = (e.voir || 0) + m.ms; e.tailles[m.i] = [m.gh, m.gw]; garder(e);
+        suite = suite.then(async () => (await caches.open(COFFRE)).put(`/essai-vu-${m.i}`, new Response(m.traits))); }
+      else if (m.type === 'ecrit') { e.textes[m.i] = m.resultat; e.ecrire = (e.ecrire || 0) + m.ms; noter(m.texte); }
+      else if (m.type === 'fini') suite.then(() => { w.terminate(); ok(); }, echec);
+      else if (m.type === 'erreur') { w.terminate(); echec(new Error(m.texte)); }
+    };
+    w.postMessage({ role, blocs: BLOCS, processeur, ...plus });
+  });
+}
+function finir(t) { e.actif = false; garder(e); etat(t); $('go').disabled = $('effacer').disabled = false; }
+const rater = x => { noter('ERREUR ' + x.message); finir('Erreur : ' + x.message); };
+
+$('go').onclick = async () => {
+  e = { phase: 'voir', journal: [], textes: [], tailles: [] };
+  noter(`Essai version 1, ${navigator.userAgent.match(/Version\/[\d.]+|Chrome\/\d+/)?.[0] || ''}`);
+  etat('Préparation…');
+  try { await navigator.storage.persist?.(); await travailler('voir'); e.phase = 'entre'; e.actif = false; garder(e); location.reload(); } catch (x) { rater(x); }
+};
+if (e.phase === 'entre') (async () => {
+  try {
+    const c = await caches.open(COFFRE), vus = [];
+    for (let i = 0; i < BLOCS.length; i++) vus.push({ traits: new Float32Array(await (await c.match(`/essai-vu-${i}`)).arrayBuffer()), gh: e.tailles[i][0], gw: e.tailles[i][1] });
+    await travailler('ecrire', { vus });
+    await caches.delete(COFFRE);
+    e.phase = 'repos';
+    noter(`TOTAL : voir ${(e.voir / 1000).toFixed(1)} s, écrire ${(e.ecrire / 1000).toFixed(1)} s, pour 6 blocs`);
+    finir('Terminé. Touchez « Copier le résultat » et envoyez-le.');
+  } catch (x) { e.phase = 'repos'; rater(x); }
+})();
+else if (e.actif) { const p = `PLANTAGE pendant : ${e.etape || 'le téléchargement'}`; e.phase = 'repos'; noter(p); finir(p + '. Copiez le résultat et envoyez-le.'); }
+
+$('copier').onclick = () => navigator.clipboard.writeText($('sortie').textContent).then(() => { $('copier').textContent = 'Copié !'; });
+$('effacer').onclick = async () => {
+  if (!confirm('Supprimer le modèle MinerU de cet appareil ?')) return;
+  try {
+    const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('modeles');
+    const noms = []; for await (const n of d.keys()) if (n.startsWith('moonbox-dev')) noms.push(n);
+    for (const n of noms) await d.removeEntry(n);
+    etat(noms.length ? 'Modèle supprimé.' : 'Rien à supprimer.');
+  } catch { etat('Rien à supprimer.'); }
+};
+</script></body></html>
